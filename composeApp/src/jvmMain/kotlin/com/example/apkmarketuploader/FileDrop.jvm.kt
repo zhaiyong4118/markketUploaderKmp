@@ -38,3 +38,16 @@ actual fun formatMarketTime(value: String?): String {
         .recoverCatching { java.time.LocalDateTime.parse(value.replace('T', ' '), output).format(output) }
         .getOrDefault(value)
 }
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@androidx.compose.runtime.Composable
+actual fun marketLogo(market: com.example.apkmarketuploader.presentation.Market): androidx.compose.ui.graphics.painter.Painter? {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return androidx.compose.runtime.remember(market, density) {
+        runCatching {
+            object {}.javaClass.getResourceAsStream("/markets/${market.storageKey}.svg")?.use {
+                androidx.compose.ui.res.loadSvgPainter(it, density)
+            }
+        }.getOrNull()
+    }
+}

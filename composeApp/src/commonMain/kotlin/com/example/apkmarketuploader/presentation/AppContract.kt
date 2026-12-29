@@ -67,6 +67,7 @@ sealed interface AppIntent {
     data object RequestExport : AppIntent
     data object ExportProfile : AppIntent
     data object CancelExport : AppIntent
+    data class DropCredentialFile(val paths: List<String>) : AppIntent
     data object ImportCredentialFile : AppIntent
     data class Restore(val profiles: List<AppProfile>, val selectedPackage: String?) : AppIntent
     data class PersistenceFailed(val message: String) : AppIntent
@@ -133,14 +134,14 @@ fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
     } ?: state
     is AppIntent.ProfileImported -> if (state.profiles.any { it.packageName == intent.profile.packageName })
         state.copy(pendingImport = intent.profile) else state.copy(profiles = state.profiles + intent.profile,
-            selectedPackage = intent.profile.packageName)
+            selectedPackage = intent.profile.packageName, apk = null, aab = null)
     AppIntent.ConfirmImport -> state.pendingImport?.let { profile -> state.copy(
         profiles = state.profiles.filterNot { it.packageName == profile.packageName } + profile,
-        selectedPackage = profile.packageName, pendingImport = null) } ?: state
+        selectedPackage = profile.packageName, pendingImport = null, apk = null, aab = null) } ?: state
     AppIntent.CancelImport -> state.copy(pendingImport = null)
     AppIntent.RequestExport -> state.copy(confirmExport = state.selectedPackage != null)
     AppIntent.CancelExport, AppIntent.ExportProfile -> state.copy(confirmExport = false)
-    AppIntent.ImportProfile, AppIntent.SaveCredentials, AppIntent.ImportCredentialFile -> state
+    AppIntent.ImportProfile, AppIntent.SaveCredentials, AppIntent.ImportCredentialFile, is AppIntent.DropCredentialFile -> state
     is AppIntent.Restore -> state.copy(profiles = intent.profiles,
         selectedPackage = intent.selectedPackage?.takeIf { name -> intent.profiles.any { it.packageName == name } }
             ?: intent.profiles.firstOrNull()?.packageName, busy = false)

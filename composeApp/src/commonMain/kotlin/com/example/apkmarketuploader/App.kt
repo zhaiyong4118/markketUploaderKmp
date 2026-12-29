@@ -31,7 +31,7 @@ fun App(repository: ProfileRepository, desktop: DesktopServices, queries: Market
             }
         }
     }
-    MaterialTheme {
+    PublisherTheme {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
             Box(Modifier.padding(padding)) { AppScreen(state, store::dispatch, onOpenLogs) }
         }
@@ -44,138 +44,7 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit, onOpenLogs
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     var detail by remember { mutableStateOf<String?>(null) }
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("APK 发布台", style = MaterialTheme.typography.headlineMedium)
-                TextButton(onClick = onOpenLogs) { Text("日志") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MarketTab.entries.forEach { tab ->
-                    FilterChip(selected = state.tab == tab,
-                        onClick = { dispatch(AppIntent.SelectTab(tab)) },
-                        label = { Text(if (tab == MarketTab.Domestic) "国内市场" else "Google Play") })
-                }
-            }
-            if (state.busy) LinearProgressIndicator()
-            if (state.profiles.isEmpty()) Text("还没有应用配置")
-            state.profiles.forEach { profile ->
-                FilterChip(selected = profile.packageName == state.selectedPackage,
-                    onClick = { dispatch(AppIntent.SelectProfile(profile.packageName)) },
-                    label = { Text("${profile.displayName.ifBlank { profile.packageName }} · ${profile.packageName}") })
-            }
-            Button(enabled = !state.busy, onClick = { dispatch(AppIntent.OpenProfileEditor) }) { Text("新增配置") }
-            if (state.selectedPackage != null) {
-                var confirmDelete by remember { mutableStateOf(false) }
-                TextButton(onClick = { confirmDelete = true }) { Text("删除当前配置") }
-                if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
-                    title = { Text("删除应用配置？") }, text = { Text(state.selectedPackage.orEmpty()) },
-                    confirmButton = { TextButton(onClick = {
-                        dispatch(AppIntent.DeleteSelectedProfile); confirmDelete = false
-                    }) { Text("删除") } }, dismissButton = {
-                        TextButton(onClick = { confirmDelete = false }) { Text("取消") }
-                    })
-            }
-            Row {
-                TextButton(enabled = !state.busy, onClick = { dispatch(AppIntent.ImportProfile) }) { Text("导入配置") }
-                TextButton(enabled = !state.busy && state.selectedPackage != null,
-                    onClick = { dispatch(AppIntent.RequestExport) }) { Text("导出配置") }
-            }
-            state.profiles.firstOrNull { it.packageName == state.selectedPackage }?.let { profile ->
-                val isAab = state.tab == MarketTab.GooglePlay
-                val info = if (isAab) state.aab else state.apk
-                Text(if (isAab) "发布 AAB" else "发布 APK", style = MaterialTheme.typography.titleLarge)
-                Box(Modifier.fillMaxWidth().heightIn(min = 100.dp)
-                    .packageDropTarget { dispatch(AppIntent.DropPackage(it, isAab)) }.padding(16.dp)) {
-                    Column {
-                        Text(if (isAab) "拖入 AAB 文件" else "拖入 APK 文件")
-                        Button(onClick = { dispatch(AppIntent.ChoosePackage(isAab)) }) { Text(if (info == null) "选择文件" else "更换文件") }
-                    }
-                }
-                info?.let {
-                    val icon = remember(it.path, it.iconBytes) { it.iconBytes?.let(::decodePackageIcon) }
-                    if (icon != null) Image(icon, contentDescription = "应用图标", modifier = Modifier.size(64.dp))
-                    else Text("应用图标")
-                    Text("${it.fileName} · ${it.size} 字节")
-                    Text("包名：${it.packageName ?: "未知"}\n版本名：${it.versionName ?: "未知"} · 版本号：${it.versionCode ?: "未知"}")
-                    if (it.parseFailed) Text("Manifest 解析失败，请手动核对包名与版本信息", color = MaterialTheme.colorScheme.error)
-                    else if (it.packageName != profile.packageName) Text("文件包名与当前配置不一致，请核对", color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { dispatch(AppIntent.PackageSelected(isAab, null)) }) { Text("移除文件") }
-                }
-                OutlinedTextField(value = (if (isAab) state.googleNotes else state.domesticNotes)[profile.packageName].orEmpty(),
-                    onValueChange = { dispatch(AppIntent.EditReleaseNotes(it, isAab)) },
-                    label = { Text("更新说明（选填）") }, modifier = Modifier.fillMaxWidth(), minLines = 3,
-                    enabled = !state.publishing)
-                if (isAab) {
-                    Text("正式版 production · 更新说明 zh-CN · 全量发布")
-                    Row {
-                        Checkbox(checked = state.play.uploadOnly, enabled = !state.play.publishing,
-                            onCheckedChange = { dispatch(AppIntent.PlaySetUploadOnly(it)) })
-                        Text("仅上传，保存正式版草稿")
-                    }
-                    TextButton(enabled = !state.play.loading && !state.play.publishing,
-                        onClick = { dispatch(AppIntent.PlayRefresh()) }) { Text("刷新 Google Play") }
-                    if (state.play.loading) LinearProgressIndicator()
-                    state.play.releases.forEach { release -> Text("${release.name.orEmpty()} · ${release.versionCodes.joinToString()} · ${release.status}") }
-                    state.play.message?.let { Text(it) }
-                    Button(enabled = !state.play.publishing && !state.play.retryLocked && info != null &&
-                        Market.GooglePlay.configured(profile.markets[Market.GooglePlay].orEmpty()),
-                        onClick = { dispatch(AppIntent.PlayRequestPublish) }) {
-                        Text(if (state.play.publishing) "发布进行中…" else if (state.play.uploadOnly) "保存草稿" else "提交正式版发布")
-                    }
-                    if (state.play.retryLocked) TextButton(onClick = { dispatch(AppIntent.PlayRequestUnlock) }) { Text("已在 Console 核实，解除重试锁") }
-                }
-                if (!isAab) {
-                    Row {
-                        FilterChip(selected = state.uploadMode == UploadMode.UploadAndSubmit,
-                            onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) }, label = { Text("上传并提交审核") })
-                        FilterChip(selected = state.uploadMode == UploadMode.UploadOnly,
-                            onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) }, label = { Text("仅上传不提审") })
-                    }
-                    Row {
-                        TextButton(onClick = { dispatch(AppIntent.SelectAllMarkets) }) { Text("全选") }
-                        TextButton(onClick = { dispatch(AppIntent.InvertMarkets) }) { Text("反选") }
-                    }
-                    Market.entries.filter { it != Market.GooglePlay }.forEach { market ->
-                        Row {
-                            Checkbox(checked = market in state.selectedMarkets, enabled = market in state.selectableMarkets && !state.publishing,
-                                onCheckedChange = { dispatch(AppIntent.ToggleMarket(market)) })
-                            Text(market.title + if (market == Market.Xiaomi && state.uploadMode == UploadMode.UploadOnly) "（不支持仅上传）" else "")
-                        }
-                    }
-                    Button(enabled = !state.publishing && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
-                        onClick = { dispatch(AppIntent.PublishDomestic) }) {
-                        Text(if (state.publishing) "发布进行中…" else if (state.uploadMode == UploadMode.UploadOnly) "仅上传" else "上传并提交审核")
-                    }
-                    state.tasks.forEach { (market, task) -> Text("${market.title} · ${task.message}",
-                        color = if (task.phase == UploadPhase.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
-                }
-                if (state.tab == MarketTab.Domestic) TextButton(onClick = {
-                    Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it)) }
-                }) { Text("刷新全部市场") }
-                Text("${Market.entries.count { it.configured(profile.markets[it].orEmpty()) }} / 6 个市场已配置")
-                Market.entries.filter { (it == Market.GooglePlay) == (state.tab == MarketTab.GooglePlay) }.forEach { market ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("${market.title} · ${market.status(profile.markets[market].orEmpty())}")
-                        TextButton(onClick = { dispatch(AppIntent.OpenCredentials(market)) }) { Text("配置") }
-                        TextButton(onClick = { runCatching { uriHandler.openUri(market.consoleUrl) } }) { Text("后台") }
-                        if (market != Market.GooglePlay) TextButton(onClick = { dispatch(AppIntent.RefreshMarket(market)) },
-                            enabled = market.configured(profile.markets[market].orEmpty()) && state.statuses[market]?.loading != true) { Text("刷新") }
-                    }
-                    state.statuses[market]?.let { status ->
-                        if (status.loading) LinearProgressIndicator() else {
-                            Text(status.error ?: "${if (market == Market.Xiaomi && status.warning != null) "线上版本：" else "当前版本："}${status.versionName ?: "未知版本"} (${status.versionCode ?: "未知"}) · ${status.status}")
-                            status.warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            if (status.error == null) Text(formatMarketTime(status.updatedAt))
-                            status.error?.let { error -> TextButton(onClick = { detail = error }) { Text("查看错误详情") } }
-                            status.notes?.let { text -> TextButton(onClick = { detail = text }) { Text("更新说明：$text", maxLines = 2) } }
-                            status.opinion?.let { text -> TextButton(onClick = { detail = text }) { Text("审核意见：$text", maxLines = 2) } }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    DesktopHome(state, dispatch, onOpenLogs, onDetail = { detail = it })
     detail?.let { text -> AlertDialog(onDismissRequest = { detail = null }, title = { Text("详情") },
         text = { Text(text, modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(text)) }) { Text("一键复制") } },
@@ -212,7 +81,10 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit, onOpenLogs
             editor.market.fields.forEach { field ->
                 OutlinedTextField(value = editor.fields[field.key].orEmpty(),
                     onValueChange = { dispatch(AppIntent.EditCredential(field.key, it)) },
-                    label = { Text(field.label) }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(field.label) }, modifier = Modifier.fillMaxWidth().then(
+                        if (editor.market == Market.Xiaomi && field.key == "publicKey") Modifier.packageDropTarget {
+                            dispatch(AppIntent.DropCredentialFile(it))
+                        } else Modifier),
                     visualTransformation = if (field.secret && field.key !in editor.visible) PasswordVisualTransformation() else VisualTransformation.None,
                     trailingIcon = if (field.secret) ({ TextButton(onClick = { dispatch(AppIntent.ToggleCredentialVisibility(field.key)) }) {
                         Text(if (field.key in editor.visible) "隐藏" else "显示") } }) else null)

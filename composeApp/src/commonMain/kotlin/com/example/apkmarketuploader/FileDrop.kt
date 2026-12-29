@@ -7,3 +7,6 @@ expect fun Modifier.packageDropTarget(onFiles: (List<String>) -> Unit): Modifier
 expect fun decodePackageIcon(bytes: ByteArray): ImageBitmap?
 
 expect fun formatMarketTime(value: String?): String
+
+@androidx.compose.runtime.Composable
+expect fun marketLogo(market: com.example.apkmarketuploader.presentation.Market): androidx.compose.ui.graphics.painter.Painter?

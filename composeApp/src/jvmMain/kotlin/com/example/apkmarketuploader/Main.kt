@@ -10,7 +10,8 @@ fun main() = application {
     var logsVisible by remember { mutableStateOf(false) }
     Window(
         onCloseRequest = ::exitApplication,
-        title = "apk_market_uploader",
+        title = "APK 发布台",
+        state = rememberWindowState(width = 1280.dp, height = 840.dp),
     ) {
         val repository = androidx.compose.runtime.remember { FileProfileRepository() }
         val desktop = androidx.compose.runtime.remember { JvmDesktopServices() }

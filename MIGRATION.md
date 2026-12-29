@@ -93,3 +93,9 @@ AAB 图标新增 application:icon 编译引用 → resources.pb Package/Type/Ent
 ## 运行时白屏修复
 
 用户运行堆栈显示 Scaffold 的系统 Insets 调用 NoSuchMethodError。核对缓存发布元数据：原 Material3 1.5.0 依赖 Foundation/Runtime/UI 1.5.0，与工程直接声明的 1.13.0 混用；Material3 1.13.0 元数据依赖对应 1.13.0 模块。已将 Material3 版本改为共享 compose-multiplatform 引用，消除这一版本混用。静态检查通过，需重新编译并启动验证；之前编译通过不构成运行验证。
+
+## 界面复刻与收尾增量
+
+用户运行验证白屏修复后，按 Flutter theme/home_page 完成浅灰背景、白色工具栏、蓝色主按钮、配置下拉及配置计数、双 Tab、400/460dp 状态侧栏、独立滚动发布主栏、圆角市场卡片与状态 pill。复用源项目五市场 SVG（与源项目一致），补应用宝无 API 入口和禁选项、发布期间按钮禁用、APK/AAB 信息卡与警告、任务卡、Google Play 轨道状态展示；主窗口默认 1280×840。
+
+补小米公钥文件拖拽、导入配置时清空 APK/AAB。日志保持独立窗口会话内存设计。本轮未编译，未线上操作；未宣称完整像素一致或线上联调通过。

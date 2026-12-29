@@ -171,6 +171,13 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
                     desktop.chooseImport()?.let { process(AppIntent.ProfileImported(ProfileTransfer.decode(it))) }
                     return
                 }
+                is AppIntent.DropCredentialFile -> {
+                    val editor = mutableState.value.credentialEditor ?: return
+                    val path = intent.paths.firstOrNull { it.substringAfterLast('.').lowercase() in setOf("pem", "cer", "der", "crt") } ?: return
+                    val text = desktop.readCredentialFile(path, editor.market)
+                    process(AppIntent.EditCredential("publicKey", text))
+                    return
+                }
                 AppIntent.ImportCredentialFile -> {
                     val editor = mutableState.value.credentialEditor ?: return
                     desktop.chooseCredentialFile(editor.market)?.let { text ->

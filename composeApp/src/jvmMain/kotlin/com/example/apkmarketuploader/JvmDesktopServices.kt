@@ -64,6 +64,9 @@ class JvmDesktopServices : DesktopServices {
         }
         return true
     }
+    override suspend fun readCredentialFile(path: String, market: Market): String = withContext(Dispatchers.IO) {
+        if (market == Market.GooglePlay) Files.readString(Path.of(path)) else normalizePublicKey(Files.readAllBytes(Path.of(path)))
+    }
     override suspend fun chooseCredentialFile(market: Market): String? {
         val path = choose(false, if (market == Market.GooglePlay) "选择服务账号 JSON" else "选择公钥或证书") ?: return null
         return withContext(Dispatchers.IO) {

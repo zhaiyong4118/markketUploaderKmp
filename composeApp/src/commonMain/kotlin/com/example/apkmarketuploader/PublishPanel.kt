@@ -1,0 +1,120 @@
+package com.example.apkmarketuploader
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.apkmarketuploader.presentation.*
+
+@Composable
+internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIntent) -> Unit) {
+    val isAab = state.tab == MarketTab.GooglePlay
+    val info = if (isAab) state.aab else state.apk
+    val running = if (isAab) state.play.publishing else state.publishing
+    Text(if (isAab) "发布 AAB" else "发布 APK", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    Text(if (isAab) "发布到 Google Play 正式版轨道" else "上传安装包，一次发布至多个应用市场", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+    val dropModifier = if (running) Modifier else Modifier.packageDropTarget { dispatch(AppIntent.DropPackage(it, isAab)) }
+    Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
+        Column(Modifier.fillMaxWidth().then(dropModifier).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (info == null) {
+                Text("↑", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                Text(if (isAab) "拖拽 AAB 文件到这里" else "拖拽 APK 文件到这里", fontWeight = FontWeight.Bold)
+                Text(if (isAab) "仅支持 .aab 文件" else "仅支持 .apk 文件 · Google Play 请使用 AAB", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(enabled = !running, onClick = { dispatch(AppIntent.ChoosePackage(isAab)) }) { Text("选择文件") }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    val icon = remember(info.path, info.iconBytes) { info.iconBytes?.let(::decodePackageIcon) }
+                    if (icon != null) Image(icon, contentDescription = "应用图标", modifier = Modifier.size(64.dp))
+                    else Surface(color = MutedSurface, shape = RoundedCornerShape(12.dp)) { Text("APK", Modifier.padding(16.dp), color = SecondaryText) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(info.fileName, fontWeight = FontWeight.Bold)
+                        Text("${formatSize(info.size)} · ${info.versionName ?: "未知版本"} (${info.versionCode ?: "未知"})", color = SecondaryText)
+                        Text(info.packageName ?: "包名未知", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(enabled = !running, onClick = { dispatch(AppIntent.ChoosePackage(isAab)) }) { Text("更换") }
+                    TextButton(enabled = !running, onClick = { dispatch(AppIntent.PackageSelected(isAab, null)) }) { Text("移除") }
+                }
+                if (info.parseFailed) Text("Manifest 解析失败，请手动核对包名与版本信息", color = Color(0xFFD97706))
+                else if (info.packageName != profile.packageName) Text("文件包名与当前配置不一致，发布目标仍为当前配置，请核对。", color = Color(0xFFD97706))
+            }
+        }
+    }
+    Text("更新说明", fontWeight = FontWeight.SemiBold)
+    OutlinedTextField(value = (if (isAab) state.googleNotes else state.domesticNotes)[profile.packageName].orEmpty(),
+        onValueChange = { dispatch(AppIntent.EditReleaseNotes(it, isAab)) }, placeholder = { Text("填写本次更新内容（选填）") },
+        modifier = Modifier.fillMaxWidth(), minLines = 4, enabled = !running, shape = RoundedCornerShape(10.dp))
+    if (isAab) {
+        Text("正式版 production · zh-CN · 全量发布", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = state.play.uploadOnly, enabled = !running, onCheckedChange = { dispatch(AppIntent.PlaySetUploadOnly(it)) })
+            Column { Text("仅上传，保存正式版草稿"); Text("关闭后提交正式版全量发布", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+        }
+        state.play.message?.let { Text(it, color = if (state.play.retryLocked) MaterialTheme.colorScheme.error else SecondaryText) }
+        Button(enabled = !running && !state.play.retryLocked && info != null && Market.GooglePlay.configured(profile.markets[Market.GooglePlay].orEmpty()),
+            onClick = { dispatch(AppIntent.PlayRequestPublish) }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+            Text(if (running) "发布进行中…" else if (state.play.uploadOnly) "保存正式版草稿" else "提交正式版发布")
+        }
+        if (state.play.retryLocked) TextButton(onClick = { dispatch(AppIntent.PlayRequestUnlock) }) { Text("已在 Console 核实，解除重试锁") }
+    } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("发布市场", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            TextButton(enabled = !running, onClick = { dispatch(AppIntent.SelectAllMarkets) }) { Text("全选") }
+            TextButton(enabled = !running, onClick = { dispatch(AppIntent.InvertMarkets) }) { Text("反选") }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Market.entries.filter { it != Market.GooglePlay }.forEach { market ->
+                Surface(shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, BorderColor), color = Color.White) {
+                    Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = market in state.selectedMarkets, enabled = market in state.selectableMarkets && !running,
+                            onCheckedChange = { dispatch(AppIntent.ToggleMarket(market)) })
+                        MarketBadge(market)
+                        Column(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
+                            Text(market.title)
+                            if (market == Market.Xiaomi && state.uploadMode == UploadMode.UploadOnly) Text("不支持仅上传", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                            else if (market !in state.selectableMarkets) Text("凭证未配置完整", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            Surface(shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, BorderColor), color = MutedSurface) {
+                Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = false, onCheckedChange = null)
+                    Column { Text("应用宝", color = SecondaryText); Text("请前往后台", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = state.uploadMode == UploadMode.UploadAndSubmit, enabled = !running,
+                onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) })
+            Text("上传并提交审核")
+            Spacer(Modifier.width(12.dp))
+            RadioButton(selected = state.uploadMode == UploadMode.UploadOnly, enabled = !running,
+                onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) })
+            Text("仅上传不提审")
+        }
+        Button(enabled = !running && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
+            onClick = { dispatch(AppIntent.PublishDomestic) }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+            Text(if (running) "发布进行中…" else if (state.uploadMode == UploadMode.UploadOnly) "上传至所选市场" else "上传并提交审核")
+        }
+        state.tasks.forEach { (market, task) ->
+            Surface(shape = RoundedCornerShape(10.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MarketBadge(market)
+                    Text(market.title, fontWeight = FontWeight.Bold)
+                    Text(task.message, color = if (task.phase == UploadPhase.Failed) MaterialTheme.colorScheme.error else SecondaryText,
+                        modifier = Modifier.weight(1f))
+                    if (task.phase in setOf(UploadPhase.Uploading, UploadPhase.Submitting)) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                }
+            }
+        }
+    }
+}
+
+private fun formatSize(bytes: Long): String = if (bytes >= 1024 * 1024) "${bytes / (1024 * 1024)} MB" else "${bytes / 1024} KB"
