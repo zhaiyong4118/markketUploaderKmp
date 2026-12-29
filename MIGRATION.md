@@ -54,3 +54,7 @@ AppState 是不可变快照，reducer 为纯函数。后续文件与网络操作
 尚未实现图标资源表解析与拖拽；不能视为阶段三完成。未编译验证。
 
 阶段三增量：接入文件拖拽（根据当前可见 Tab 接收 APK/AAB，首个匹配文件优先）、Skia 图标解码与常见 launcher 位图兜底（按密度优先，限制单张 4 MiB）。当前图标仅为文件名兜底，未实现 Manifest 引用到资源表的精准解析与 adaptive-icon 合成，不满足完整图标验收。编译检查仍受 Wrapper 锁文件权限限制。
+
+阶段三后续：用户确认上一增量编译通过。APK 图标新增读取 application:icon 与 ARSC 简单条目，支持资源别名、稀疏编码、offset16 和密度排序；精确路径失败再回退常见文件名。AAB 资源表与自适应图标仍待实现。
+
+AAB 图标新增 application:icon 编译引用 → resources.pb Package/Type/Entry/ConfigValue → 文件路径，支持 ID/名称引用与密度优先。资源表或精准读取失败仍回退；自适应图标 XML 前景/背景合成尚未完成。本轮未运行编译（Agent 全局 Gradle 写入权限仍受限）。

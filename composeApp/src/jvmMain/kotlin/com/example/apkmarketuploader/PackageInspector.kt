@@ -22,10 +22,76 @@ object PackageInspector {
                 require(bytes.size <= 16 * 1024 * 1024)
                 val attrs = if (aab) protoManifest(bytes) else axmlManifest(bytes)
                 info.copy(packageName = attrs["package"], versionCode = attrs["versionCode"],
-                    versionName = attrs["versionName"], iconBytes = fallbackIcon(zip, aab), parseFailed = attrs["package"].isNullOrEmpty())
+                    versionName = attrs["versionName"], iconBytes = (if (!aab) referencedApkIcon(zip, attrs) else referencedAabIcon(zip)) ?: fallbackIcon(zip, aab), parseFailed = attrs["package"].isNullOrEmpty())
             }
         } catch (_: Exception) { info.copy(parseFailed = true) }
     }
+
+    private fun referencedApkIcon(zip: ZipFile, attrs: Map<String, String>): ByteArray? = runCatching {
+        val icon = attrs["application:icon"] ?: return null
+        val paths = if (icon.startsWith("@")) {
+            val entry = zip.getEntry("resources.arsc") ?: return null
+            require(entry.size in 1..(64L * 1024 * 1024))
+            val bytes = zip.getInputStream(entry).use { it.readNBytes(64 * 1024 * 1024 + 1) }
+            require(bytes.size <= 64 * 1024 * 1024)
+            ApkResourceTable(bytes).paths(icon.drop(1).toLong(16).toInt()).map { it.path }
+        } else listOf(icon)
+        paths.firstNotNullOfOrNull { path ->
+            val entry = zip.getEntry(path) ?: return@firstNotNullOfOrNull null
+            if (entry.size !in 1..(4L * 1024 * 1024)) return@firstNotNullOfOrNull null
+            val bytes = zip.getInputStream(entry).use { it.readNBytes(4 * 1024 * 1024 + 1) }
+            bytes.takeIf { it.size <= 4 * 1024 * 1024 && decodePackageIcon(it) != null }
+        }
+    }.getOrNull()
+
+    private fun referencedAabIcon(zip: ZipFile): ByteArray? = runCatching {
+        fun read(path: String): ByteArray {
+            val entry = zip.getEntry(path) ?: error("Missing resource")
+            require(entry.size in 1..(64L * 1024 * 1024))
+            val bytes = zip.getInputStream(entry).use { it.readNBytes(64 * 1024 * 1024 + 1) }
+            require(bytes.size <= 64 * 1024 * 1024)
+            return bytes
+        }
+        fun List<Field>.message(number: Int) = firstOrNull { it.number == number }?.bytes?.let(::fields).orEmpty()
+        fun List<Field>.text(number: Int) = firstOrNull { it.number == number }?.bytes?.toString(Charsets.UTF_8).orEmpty()
+        fun List<Field>.number(number: Int) = firstOrNull { it.number == number }?.integer?.toInt() ?: 0
+        fun List<Field>.messages(number: Int) = filter { it.number == number }.mapNotNull { it.bytes?.let(::fields) }
+        val manifest = fields(read("base/manifest/AndroidManifest.xml")).message(1)
+        val application = manifest.messages(5).map { it.message(1) }.firstOrNull { it.text(3) == "application" } ?: return null
+        val attr = application.messages(4).firstOrNull { it.text(2) == "icon" } ?: return null
+        val ref = attr.message(6).message(1)
+        val initialId = ref.number(2)
+        val initialName = ref.text(3).removePrefix("@")
+        data class Entry(val id: Int, val name: String, val items: List<Pair<Int, List<Field>>>)
+        val entries = mutableListOf<Entry>()
+        fields(read("base/resources.pb")).messages(2).forEach { pkg ->
+            pkg.messages(3).forEach { type -> type.messages(3).forEach { entry ->
+                entries += Entry((pkg.message(1).number(1) shl 24) or (type.message(1).number(1) shl 16) or entry.message(1).number(1),
+                    "${pkg.text(2)}:${type.text(2)}/${entry.text(2)}",
+                    entry.messages(6).map { config -> config.message(1).number(18) to config.message(2).message(4) })
+            } }
+        }
+        fun resolve(id: Int, name: String, seen: Set<Int>): List<Pair<Int, String>> {
+            if (seen.size >= 8) return emptyList()
+            val entry = entries.firstOrNull { (id != 0 && it.id == id) || (name.isNotEmpty() &&
+                (it.name == name || it.name.substringAfter(':') == name)) } ?: return emptyList()
+            if (entry.id in seen) return emptyList()
+            return entry.items.flatMap { (density, item) ->
+                val file = item.message(5).text(1)
+                if (file.isNotEmpty()) listOf(density to file) else {
+                    val alias = item.message(1)
+                    resolve(alias.number(2), alias.text(3), seen + entry.id)
+                }
+            }
+        }
+        resolve(initialId, initialName, emptySet()).sortedByDescending { it.first }.firstNotNullOfOrNull { (_, path) ->
+            if (path.endsWith(".xml")) return@firstNotNullOfOrNull null
+            val entry = zip.getEntry("base/$path") ?: return@firstNotNullOfOrNull null
+            if (entry.size !in 1..(4L * 1024 * 1024)) return@firstNotNullOfOrNull null
+            val bytes = zip.getInputStream(entry).use { it.readNBytes(4 * 1024 * 1024 + 1) }
+            bytes.takeIf { it.size <= 4 * 1024 * 1024 && decodePackageIcon(it) != null }
+        }
+    }.getOrNull()
 
     private fun fallbackIcon(zip: ZipFile, aab: Boolean): ByteArray? = runCatching {
         val prefix = if (aab) "base/res/" else "res/"
@@ -56,6 +122,7 @@ object PackageInspector {
         require(u16(0) == 3)
         var pos = u16(2)
         var strings = emptyList<String>()
+        val attributes = mutableMapOf<String, String>()
         while (pos + 8 <= bytes.size) {
             val size = i32(pos + 4)
             require(size >= 8 && size <= bytes.size - pos)
@@ -85,10 +152,11 @@ object PackageInspector {
             }
             if (u16(pos) == 0x102) {
                 val ext = pos + u16(pos + 2)
-                if (strings.getOrNull(i32(ext + 4)) == "manifest") {
+                val tag = strings.getOrNull(i32(ext + 4))
+                if (tag == "manifest" || tag == "application") {
                     val stride = u16(ext + 10)
                     require(stride >= 20)
-                    return buildMap {
+                    attributes.putAll(buildMap {
                         repeat(u16(ext + 12)) { index ->
                             val at = ext + u16(ext + 8) + index * stride
                             require(at + 20 <= pos + size)
@@ -96,15 +164,17 @@ object PackageInspector {
                             val raw = strings.getOrNull(i32(at + 8))
                             val type = bytes[at + 15].toInt() and 255
                             val value = raw ?: if (type == 3) strings.getOrNull(i32(at + 16))
+                                else if (type == 1) "@" + i32(at + 16).toUInt().toString(16)
                                 else if (type == 0x10 || type == 0x11) i32(at + 16).toUInt().toString() else null
-                            if (value != null) put(key, value)
+                            if (value != null) put(if (tag == "manifest") key else "application:$key", value)
                         }
-                    }
+                    })
                 }
             }
             pos += size
         }
-        error("Missing manifest")
+        require(attributes.containsKey("package")) { "Missing manifest" }
+        return attributes
     }
 
     private data class Field(val number: Int, val bytes: ByteArray? = null, val integer: Long? = null)
