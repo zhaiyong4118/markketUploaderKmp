@@ -44,11 +44,16 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.example.apkmarketuploader.MainKt"
+        jvmArgs += listOf("-Dapple.awt.application.name=APK 发布台", "-Dapple.awt.application.appearance=system")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
-            packageName = "apk_market_uploader"
+            packageName = "APK 发布台"
             packageVersion = "1.0.0"
+            macOS {
+                iconFile.set(project.file("packaging/app-icon.icns"))
+                bundleID = "com.example.apkmarketuploader.kmp"
+            }
         }
     }
 }

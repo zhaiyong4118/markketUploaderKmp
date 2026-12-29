@@ -434,3 +434,8 @@ abstract class MarketClient {
 ## 文件拖拽反馈
 
 文件悬停在当前可用拖拽目标时，APK/AAB 区域显示浅蓝背景、蓝色边框和松开提示；已有文件时提示替换。小米公钥输入框同样提供悬停反馈。离开、拖拽结束或放下后恢复；发布期间对应包体区域禁用。文件扩展名仍在放下后按既有规则校验。
+
+
+## 应用品牌
+
+KMP 展示名称与 macOS 安装包名称统一为「APK 发布台」，直接复用 Flutter 的 AppIcon PNG/ICNS，应用窗口、Dock 与工具栏使用相同图标。KMP bundle ID 为 com.example.apkmarketuploader.kmp，与 Flutter 应用区分。

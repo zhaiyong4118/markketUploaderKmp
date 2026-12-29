@@ -113,3 +113,5 @@ AAB 图标新增 application:icon 编译引用 → resources.pb Package/Type/Ent
 发布模式与主操作合并为单行卡片，主按钮简化为「开始发布」；统一20sp区块标题/13sp正文/12sp辅助信息，低饱和蓝灰主题与浅选中边框。维持现有两栏结构，标题/说明按组收紧。本轮静态检查通过，未编译/未运行。
 
 拖拽反馈：平台适配增加进入/离开/结束/放下回调，remember 稳定 DragAndDropTarget 以避免悬停重组替换目标；APK/AAB 区与公钥输入框提供底色/边框/松开提示。保留发布禁用和放下后格式校验。静态检查通过，未编译/未运行。
+
+应用品牌：直接复制 Flutter 512px AppIcon 和其构建产物中的 AppIcon.icns；配置主窗口/日志窗口/Dock/工具栏图标及 macOS 打包名称「APK 发布台」。独立 KMP bundle ID 不覆盖源应用。未打包或运行验证。

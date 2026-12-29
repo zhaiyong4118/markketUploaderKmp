@@ -65,3 +65,6 @@ actual fun marketLogo(market: com.example.apkmarketuploader.presentation.Market)
         }.getOrNull()
     }
 }
+
+@androidx.compose.runtime.Composable
+actual fun appLogo(): androidx.compose.ui.graphics.painter.Painter = androidx.compose.ui.res.painterResource("branding/app-icon.png")

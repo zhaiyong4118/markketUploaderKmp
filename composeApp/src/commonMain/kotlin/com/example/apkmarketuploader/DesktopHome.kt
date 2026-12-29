@@ -26,9 +26,7 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
         Surface(color = Color.White) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
-                    Text("↑", Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = Color.White, style = MaterialTheme.typography.titleLarge)
-                }
+                Image(appLogo(), contentDescription = "APK 发布台", modifier = Modifier.size(36.dp))
                 Column { Text("APK 发布台", fontWeight = FontWeight.Bold); Text("多应用市场发布工具", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
                 Box(Modifier.weight(1f)) {
                     OutlinedButton(enabled = !state.busy && !locked, shape = RoundedCornerShape(6.dp), onClick = { menu = true }) {

@@ -10,3 +10,6 @@ expect fun formatMarketTime(value: String?): String
 
 @androidx.compose.runtime.Composable
 expect fun marketLogo(market: com.example.apkmarketuploader.presentation.Market): androidx.compose.ui.graphics.painter.Painter?
+
+@androidx.compose.runtime.Composable
+expect fun appLogo(): androidx.compose.ui.graphics.painter.Painter
