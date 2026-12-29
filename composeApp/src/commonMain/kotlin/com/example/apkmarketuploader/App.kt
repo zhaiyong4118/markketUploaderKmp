@@ -17,9 +17,9 @@ import androidx.compose.ui.unit.dp
 import com.example.apkmarketuploader.presentation.*
 
 @Composable
-fun App(repository: ProfileRepository, desktop: DesktopServices, queries: MarketQueries) {
+fun App(repository: ProfileRepository, desktop: DesktopServices, queries: MarketQueries, publisher: DomesticPublisher) {
     val scope = rememberCoroutineScope()
-    val store = remember(repository) { AppStore(repository, scope, desktop, queries) }
+    val store = remember(repository) { AppStore(repository, scope, desktop, queries, publisher) }
     val state by store.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     DisposableEffect(store) { onDispose { store.close() } }
@@ -121,7 +121,12 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
                             Text(market.title + if (market == Market.Xiaomi && state.uploadMode == UploadMode.UploadOnly) "（不支持仅上传）" else "")
                         }
                     }
-                    Text("上传与提审客户端正在接入，当前尚不能执行发布。", style = MaterialTheme.typography.bodySmall)
+                    Button(enabled = !state.publishing && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
+                        onClick = { dispatch(AppIntent.PublishDomestic) }) {
+                        Text(if (state.publishing) "发布进行中…" else if (state.uploadMode == UploadMode.UploadOnly) "仅上传" else "上传并提交审核")
+                    }
+                    state.tasks.forEach { (market, task) -> Text("${market.title} · ${task.message}",
+                        color = if (task.phase == UploadPhase.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
                 }
                 if (state.tab == MarketTab.Domestic) TextButton(onClick = {
                     Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it)) }

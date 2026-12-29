@@ -13,7 +13,7 @@ sealed interface AppEffect {
 }
 
 /** Single UI consumer. Channel buffers one-shot effects until the view receives them. */
-class AppStore(private val repository: ProfileRepository, private val scope: CoroutineScope, private val desktop: DesktopServices, private val queries: MarketQueries) {
+class AppStore(private val repository: ProfileRepository, private val scope: CoroutineScope, private val desktop: DesktopServices, private val queries: MarketQueries, private val publisher: DomesticPublisher) {
     private var generation = 0L
     private val refreshTimes = mutableMapOf<Market, kotlin.time.TimeMark>()
     private val intents = Channel<AppIntent>(Channel.UNLIMITED)
@@ -22,6 +22,7 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
     private val effectChannel = Channel<AppEffect>(Channel.UNLIMITED)
     val effects = effectChannel.receiveAsFlow()
 
+    private var publishJob: Job? = null
     private val worker = scope.launch {
         try {
             val saved = repository.load()
@@ -46,11 +47,38 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
             intent == AppIntent.ImportProfile || intent == AppIntent.ConfirmImport || intent == AppIntent.SaveCredentials ||
             intent == AppIntent.SaveProfileEditor || intent is AppIntent.AddProfile || intent is AppIntent.SetUploadMode ||
             intent is AppIntent.ChoosePackage || intent is AppIntent.DropPackage || intent is AppIntent.PackageSelected ||
+            intent is AppIntent.EditReleaseNotes || intent is AppIntent.ProfileImported || intent is AppIntent.CredentialsValidated ||
             intent is AppIntent.ToggleMarket || intent == AppIntent.SelectAllMarkets || intent == AppIntent.InvertMarkets)) {
             effectChannel.trySend(AppEffect.Notice("发布期间不能修改配置或发布选项")); return
         }
         try {
             when (intent) {
+                AppIntent.PublishDomestic -> {
+                    val snapshot = mutableState.value
+                    if (snapshot.publishing || snapshot.busy) return
+                    val profile = snapshot.profiles.firstOrNull { it.packageName == snapshot.selectedPackage } ?: return
+                    val apk = snapshot.apk ?: return
+                    val targets = snapshot.selectedMarkets.intersect(snapshot.selectableMarkets)
+                    if (targets.isEmpty()) return
+                    mutableState.value = reduce(snapshot, intent)
+                    publishJob = scope.launch {
+                        var failure: String? = null
+                        try {
+                            publisher.publish(profile, apk, targets, snapshot.uploadMode,
+                                snapshot.domesticNotes[profile.packageName].orEmpty()) { market, task ->
+                                dispatch(AppIntent.PublishTaskChanged(market, task))
+                            }
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { failure = "发布准备失败，请检查 APK 文件是否存在且可读取" }
+                        finally { dispatch(AppIntent.PublishDomesticFinished(failure)) }
+                    }
+                    return
+                }
+                is AppIntent.PublishDomesticFinished -> {
+                    mutableState.value = reduce(mutableState.value, intent)
+                    Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it, force = true)) }
+                    return
+                }
                 is AppIntent.RefreshMarket -> {
                     val profile = mutableState.value.profiles.firstOrNull { it.packageName == mutableState.value.selectedPackage } ?: return
                     if (!intent.market.configured(profile.markets[intent.market].orEmpty())) return
@@ -148,5 +176,5 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
         }
     }
 
-    fun close() { worker.cancel(); queries.close(); intents.close(); effectChannel.close() }
+    fun close() { publishJob?.cancel(); worker.cancel(); publisher.close(); queries.close(); intents.close(); effectChannel.close() }
 }

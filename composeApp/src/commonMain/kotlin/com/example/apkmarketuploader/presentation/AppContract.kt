@@ -28,6 +28,9 @@ enum class MarketTab { Domestic, GooglePlay }
 data class AppProfile(val packageName: String, val displayName: String = "", val markets: Map<Market, Map<String, String>> = emptyMap())
 
 sealed interface AppIntent {
+    data object PublishDomestic : AppIntent
+    data class PublishTaskChanged(val market: Market, val task: UploadTask) : AppIntent
+    data class PublishDomesticFinished(val error: String? = null) : AppIntent
     data class SetUploadMode(val mode: UploadMode) : AppIntent
     data class ToggleMarket(val market: Market) : AppIntent
     data object SelectAllMarkets : AppIntent
@@ -70,6 +73,9 @@ sealed interface AppIntent {
 
 /** Pure reducer: state transitions have no file or network side effects. */
 fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
+    AppIntent.PublishDomestic -> state.copy(publishing = true, tasks = emptyMap())
+    is AppIntent.PublishTaskChanged -> state.copy(tasks = state.tasks + (intent.market to intent.task))
+    is AppIntent.PublishDomesticFinished -> state.copy(publishing = false, error = intent.error ?: state.error)
     is AppIntent.SetUploadMode -> {
         val changed = state.copy(uploadMode = intent.mode)
         changed.copy(selectedMarkets = changed.selectedMarkets.intersect(changed.selectableMarkets))

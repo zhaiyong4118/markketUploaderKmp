@@ -11,7 +11,8 @@ fun main() = application {
         val repository = androidx.compose.runtime.remember { FileProfileRepository() }
         val desktop = androidx.compose.runtime.remember { JvmDesktopServices() }
         val queries = androidx.compose.runtime.remember { JvmMarketQueries() }
-        App(repository, desktop, queries)
+        val publisher = androidx.compose.runtime.remember { JvmDomesticPublisher() }
+        App(repository, desktop, queries, publisher)
     }
 }
 
