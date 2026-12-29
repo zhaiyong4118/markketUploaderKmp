@@ -89,3 +89,7 @@ AAB 图标新增 application:icon 编译引用 → resources.pb Package/Type/Ent
 
 用户确认 Google Play 代码编译通过。按新需求修订 SPEC：日志仅进程内存，通过独立 Compose Window 实时展示，最多 2000 条，支持跟随/暂停跟随、选择复制、清空；不落盘、不导出。接入查询、国内发布阶段与 Google Play 安全操作摘要，不记录原始 HTTP 与凭证。关闭卫星窗口不终止主应用任务。
 本轮未编译、未打包、未线上操作；整体布局整理与遗漏行为核对继续待办。
+
+## 运行时白屏修复
+
+用户运行堆栈显示 Scaffold 的系统 Insets 调用 NoSuchMethodError。核对缓存发布元数据：原 Material3 1.5.0 依赖 Foundation/Runtime/UI 1.5.0，与工程直接声明的 1.13.0 混用；Material3 1.13.0 元数据依赖对应 1.13.0 模块。已将 Material3 版本改为共享 compose-multiplatform 引用，消除这一版本混用。静态检查通过，需重新编译并启动验证；之前编译通过不构成运行验证。
