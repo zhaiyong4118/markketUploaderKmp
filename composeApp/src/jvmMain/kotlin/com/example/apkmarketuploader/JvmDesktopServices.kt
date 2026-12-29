@@ -14,8 +14,18 @@ import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
 class JvmDesktopServices : DesktopServices {
-    private var importDirectory: String? = null
-    private var exportDirectory: String? = null
+    private val preferencesFile = Path.of(System.getProperty("user.home"), "Library", "Application Support", "apk_market_uploader_kmp", "file_dialogs.properties")
+    private val preferences = java.util.Properties().apply {
+        if (Files.exists(preferencesFile)) runCatching { Files.newInputStream(preferencesFile).use { load(it) } }
+    }
+    private var importDirectory: String? = preferences.getProperty("import_directory")
+    private var exportDirectory: String? = preferences.getProperty("export_directory")
+    private suspend fun rememberDirectories() = withContext(Dispatchers.IO) {
+        importDirectory?.let { preferences.setProperty("import_directory", it) }
+        exportDirectory?.let { preferences.setProperty("export_directory", it) }
+        Files.createDirectories(preferencesFile.parent)
+        Files.newOutputStream(preferencesFile).use { preferences.store(it, "File dialog directories") }
+    }
     private suspend fun choose(save: Boolean, title: String, name: String? = null): Path? = withContext(Dispatchers.Main) {
         val dialog = FileDialog(null as Frame?, title, if (save) FileDialog.SAVE else FileDialog.LOAD)
         try {
@@ -30,10 +40,12 @@ class JvmDesktopServices : DesktopServices {
     }
     override suspend fun chooseImport(): String? {
         val path = choose(false, "导入应用配置 JSON") ?: return null
+        rememberDirectories()
         return withContext(Dispatchers.IO) { Files.readString(path) }
     }
     override suspend fun export(profile: AppProfile): Boolean {
         val path = choose(true, "导出应用配置 JSON", "${profile.packageName}.json") ?: return false
+        rememberDirectories()
         withContext(Dispatchers.IO) {
             val text = ProfileTransfer.encode(profile)
             Files.writeString(path, text)
@@ -71,12 +83,26 @@ class JvmDesktopServices : DesktopServices {
         }
         clean
     }
+    private fun derLength(size: Int): ByteArray = when {
+        size < 128 -> byteArrayOf(size.toByte())
+        size < 256 -> byteArrayOf(0x81.toByte(), size.toByte())
+        else -> byteArrayOf(0x82.toByte(), (size ushr 8).toByte(), size.toByte())
+    }
+    private fun tagged(tag: Int, bytes: ByteArray) = byteArrayOf(tag.toByte()) + derLength(bytes.size) + bytes
     private fun normalizePublicKey(bytes: ByteArray): String {
         val text = bytes.toString(Charsets.UTF_8)
-        val der = if (text.contains("-----BEGIN")) Base64.getMimeDecoder().decode(
-            text.replace(Regex("-----[^-]+-----"), "").replace(Regex("\\s"), "")) else bytes
-        val key = runCatching { KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(der)) }
-            .getOrElse { CertificateFactory.getInstance("X.509").generateCertificate(der.inputStream()).publicKey }
+        val base64 = text.replace(Regex("-----[^-]+-----"), "").replace(Regex("\\s"), "")
+        val der = if (text.contains("-----BEGIN") || base64.matches(Regex("[A-Za-z0-9+/=]+")))
+            runCatching { Base64.getDecoder().decode(base64) }.getOrDefault(bytes) else bytes
+        val factory = KeyFactory.getInstance("RSA")
+        val key = runCatching { factory.generatePublic(X509EncodedKeySpec(der)) }.recoverCatching {
+            CertificateFactory.getInstance("X.509").generateCertificate(der.inputStream()).publicKey
+        }.getOrElse {
+            // Wrap a PKCS#1 RSAPublicKey in the standard SubjectPublicKeyInfo envelope.
+            val rsaIdentifier = byteArrayOf(0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86.toByte(), 0x48, 0x86.toByte(),
+                0xf7.toByte(), 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00)
+            factory.generatePublic(X509EncodedKeySpec(tagged(0x30, rsaIdentifier + tagged(0x03, byteArrayOf(0) + der))))
+        }
         require(key.algorithm == "RSA")
         return "-----BEGIN PUBLIC KEY-----\n" + Base64.getMimeEncoder(64, byteArrayOf(10)).encodeToString(key.encoded) + "\n-----END PUBLIC KEY-----"
     }
