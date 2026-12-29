@@ -25,9 +25,9 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
     val playStatusScroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(PageBackground)) {
         Surface(color = Color.White) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(12.dp)) {
+                Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
                     Text("↑", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = Color.White, style = MaterialTheme.typography.headlineSmall)
                 }
                 Column { Text("APK 发布台", fontWeight = FontWeight.Bold); Text("多应用市场发布工具", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
@@ -48,9 +48,9 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
                     }
                 }
                 profile?.let { Text("${Market.entries.count { market -> market.configured(it.markets[market].orEmpty()) }} / 6 个市场已配置", color = SecondaryText, style = MaterialTheme.typography.labelMedium) }
-                OutlinedButton(enabled = !state.busy && !locked, onClick = { dispatch(AppIntent.ImportProfile) }) { Text("导入") }
-                OutlinedButton(enabled = profile != null && !state.busy, onClick = { dispatch(AppIntent.RequestExport) }) { Text("导出") }
-                OutlinedButton(onClick = onLogs) { Text("日志") }
+                OutlinedButton(enabled = !state.busy && !locked, onClick = { dispatch(AppIntent.ImportProfile) }) { ToolIcon("import"); Spacer(Modifier.width(6.dp)); Text("导入") }
+                OutlinedButton(enabled = profile != null && !state.busy, onClick = { dispatch(AppIntent.RequestExport) }) { ToolIcon("export"); Spacer(Modifier.width(6.dp)); Text("导出") }
+                OutlinedButton(onClick = onLogs) { ToolIcon("logs"); Spacer(Modifier.width(6.dp)); Text("日志") }
             }
         }
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -83,14 +83,14 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
             BoxWithConstraints(Modifier.weight(1f)) {
                 val leftWidth = if (maxWidth < 1100.dp) 400.dp else 460.dp
                 Row(Modifier.fillMaxSize()) {
-                    Column(Modifier.width(leftWidth).fillMaxHeight().verticalScroll(if (state.tab == MarketTab.Domestic) domesticStatusScroll else playStatusScroll).padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.width(leftWidth).fillMaxHeight().verticalScroll(if (state.tab == MarketTab.Domestic) domesticStatusScroll else playStatusScroll).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text("市场状态", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text("点击市场配置凭证", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+                            Column(Modifier.weight(1f)) { Text("市场状态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("点击市场配置凭证", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
                             OutlinedButton(onClick = {
                                 if (state.tab == MarketTab.GooglePlay) dispatch(AppIntent.PlayRefresh())
                                 else Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it)) }
-                            }) { Text("刷新") }
+                            }) { ToolIcon("refresh"); Spacer(Modifier.width(5.dp)); Text("刷新") }
                         }
                         Market.entries.filter { (it == Market.GooglePlay) == (state.tab == MarketTab.GooglePlay) }.forEach {
                             MarketCard(it, profile, state, dispatch, onDetail)
@@ -114,8 +114,8 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
 
 @Composable
 private fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, BorderColor), color = Color.White) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    Surface(shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, BorderColor), color = Color.White) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp), content = content)
     }
 }
 
@@ -135,7 +135,7 @@ private fun MarketCard(market: Market, profile: AppProfile, state: AppState, dis
     Panel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             MarketBadge(market)
-            Text(market.title, Modifier.weight(1f).padding(start = 10.dp), fontWeight = FontWeight.Bold)
+            Text(market.title, Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             TextButton(enabled = !locked, onClick = { dispatch(AppIntent.OpenCredentials(market)) }, contentPadding = PaddingValues(5.dp)) { Text("配置") }
             TextButton(onClick = { runCatching { uri.openUri(market.consoleUrl) } }, contentPadding = PaddingValues(5.dp)) { Text("后台") }
             if (market != Market.GooglePlay) TextButton(enabled = configured && state.statuses[market]?.loading != true,
@@ -204,10 +204,10 @@ private fun TencentCard() {
 @Composable
 internal fun MarketBadge(market: Market) {
     val color = when (market) { Market.Huawei -> Color(0xFFE32636); Market.Xiaomi -> Color(0xFFFF6900); Market.Oppo -> Color(0xFF008A45); Market.Vivo -> Color(0xFF415FFF); Market.Honor -> Color(0xFF171A22); Market.GooglePlay -> Color(0xFF168E63) }
-    Surface(color = color, shape = RoundedCornerShape(9.dp), modifier = Modifier.size(34.dp)) {
+    Surface(color = color, shape = RoundedCornerShape(6.dp), modifier = Modifier.size(28.dp)) {
         Box(contentAlignment = Alignment.Center) {
             val logo = marketLogo(market)
-            if (logo != null) Image(logo, contentDescription = market.title, modifier = Modifier.size(22.dp))
+            if (logo != null) Image(logo, contentDescription = market.title, modifier = Modifier.size(19.dp))
             else Text("▶", color = Color.White, fontWeight = FontWeight.Bold)
         }
     }

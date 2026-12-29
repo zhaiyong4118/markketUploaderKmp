@@ -19,11 +19,11 @@ enum class Market(val storageKey: String, val title: String, val fields: List<Cr
 data class CredentialEditor(val market: Market, val fields: Map<String, String>, val visible: Set<String> = emptySet())
 
 val Market.guideUrl: String get() = when (this) {
-    Market.Huawei -> "https://developer.huawei.com/consumer/cn/doc/AppGallery-connect-Guides/agcapi-getstarted-0000001111845114"
-    Market.Xiaomi -> "https://dev.mi.com/"
-    Market.Oppo -> "https://open.oppomobile.com/"
-    Market.Vivo -> "https://dev.vivo.com.cn/"
-    Market.Honor -> "https://developer.honor.com/cn/"
+    Market.Huawei -> "https://developer.huawei.com/consumer/cn/doc/appgallery-connect-guides/agcapi-getstarted-0000001111845114"
+    Market.Xiaomi -> "https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134"
+    Market.Oppo -> "https://open.oppomobile.com/new/developmentDoc/info?id=10998"
+    Market.Vivo -> "https://dev.vivo.com.cn/documentCenter/doc/326"
+    Market.Honor -> "https://developer.honor.com/cn/doc/guides/101359"
     Market.GooglePlay -> "https://developers.google.com/android-publisher/getting_started"
 }
 val Market.guide: String get() = when (this) {

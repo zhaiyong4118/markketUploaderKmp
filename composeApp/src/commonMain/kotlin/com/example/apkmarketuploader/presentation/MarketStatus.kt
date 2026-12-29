@@ -12,5 +12,8 @@ interface MarketQueries {
 val Market.consoleUrl: String get() = when (this) {
     Market.Huawei -> "https://developer.huawei.com/consumer/cn/service/josp/agc/index.html"
     Market.GooglePlay -> "https://play.google.com/console/"
-    else -> guideUrl
+    Market.Xiaomi -> "https://dev.mi.com/"
+    Market.Oppo -> "https://open.oppomobile.com/"
+    Market.Vivo -> "https://dev.vivo.com.cn/"
+    Market.Honor -> "https://developer.honor.com/cn/"
 }

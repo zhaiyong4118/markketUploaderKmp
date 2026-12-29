@@ -20,7 +20,7 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
     Text(if (isAab) "发布 AAB" else "发布 APK", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
     Text(if (isAab) "发布到 Google Play 正式版轨道" else "上传安装包，一次发布至多个应用市场", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
     val dropModifier = if (running) Modifier else Modifier.packageDropTarget { dispatch(AppIntent.DropPackage(it, isAab)) }
-    Surface(shape = RoundedCornerShape(14.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
+    Surface(shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
         Column(Modifier.fillMaxWidth().then(dropModifier).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (info == null) {
@@ -49,7 +49,7 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
     Text("更新说明", fontWeight = FontWeight.SemiBold)
     OutlinedTextField(value = (if (isAab) state.googleNotes else state.domesticNotes)[profile.packageName].orEmpty(),
         onValueChange = { dispatch(AppIntent.EditReleaseNotes(it, isAab)) }, placeholder = { Text("填写本次更新内容（选填）") },
-        modifier = Modifier.fillMaxWidth(), minLines = 4, enabled = !running, shape = RoundedCornerShape(10.dp))
+        modifier = Modifier.fillMaxWidth(), minLines = 4, enabled = !running, shape = RoundedCornerShape(6.dp))
     if (isAab) {
         Text("正式版 production · zh-CN · 全量发布", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -70,7 +70,7 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Market.entries.filter { it != Market.GooglePlay }.forEach { market ->
-                Surface(shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, BorderColor), color = Color.White) {
+                Surface(shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, BorderColor), color = Color.White) {
                     Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = market in state.selectedMarkets, enabled = market in state.selectableMarkets && !running,
                             onCheckedChange = { dispatch(AppIntent.ToggleMarket(market)) })
@@ -83,12 +83,7 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
                     }
                 }
             }
-            Surface(shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, BorderColor), color = MutedSurface) {
-                Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = false, onCheckedChange = null)
-                    Column { Text("应用宝", color = SecondaryText); Text("请前往后台", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
-                }
-            }
+
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = state.uploadMode == UploadMode.UploadAndSubmit, enabled = !running,
@@ -104,7 +99,7 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
             Text(if (running) "发布进行中…" else if (state.uploadMode == UploadMode.UploadOnly) "上传至所选市场" else "上传并提交审核")
         }
         state.tasks.forEach { (market, task) ->
-            Surface(shape = RoundedCornerShape(10.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
+            Surface(shape = RoundedCornerShape(6.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MarketBadge(market)
                     Text(market.title, fontWeight = FontWeight.Bold)

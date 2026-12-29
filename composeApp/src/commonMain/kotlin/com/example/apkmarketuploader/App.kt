@@ -74,37 +74,7 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit, onOpenLogs
         title = { Text("覆盖已有配置？") }, text = { Text(profile.packageName) },
         confirmButton = { TextButton(onClick = { dispatch(AppIntent.ConfirmImport) }) { Text("覆盖") } },
         dismissButton = { TextButton(onClick = { dispatch(AppIntent.CancelImport) }) { Text("取消") } }) }
-    state.credentialEditor?.let { editor -> AlertDialog(onDismissRequest = { dispatch(AppIntent.CloseCredentials) },
-        title = { Text("${editor.market.title}凭证") },
-        text = { Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            editor.market.fields.forEach { field ->
-                OutlinedTextField(value = editor.fields[field.key].orEmpty(),
-                    onValueChange = { dispatch(AppIntent.EditCredential(field.key, it)) },
-                    label = { Text(field.label) }, modifier = Modifier.fillMaxWidth().then(
-                        if (editor.market == Market.Xiaomi && field.key == "publicKey") Modifier.packageDropTarget {
-                            dispatch(AppIntent.DropCredentialFile(it))
-                        } else Modifier),
-                    visualTransformation = if (field.secret && field.key !in editor.visible) PasswordVisualTransformation() else VisualTransformation.None,
-                    trailingIcon = if (field.secret) ({ TextButton(onClick = { dispatch(AppIntent.ToggleCredentialVisibility(field.key)) }) {
-                        Text(if (field.key in editor.visible) "隐藏" else "显示") } }) else null)
-            }
-            if (editor.market == Market.Xiaomi || editor.market == Market.GooglePlay)
-                TextButton(onClick = { dispatch(AppIntent.ImportCredentialFile) }) {
-                    Text(if (editor.market == Market.GooglePlay) "导入服务账号 JSON" else "导入公钥 / 证书") }
-            if (editor.market == Market.GooglePlay) {
-                val email = remember(editor.fields) { runCatching {
-                    val obj = Json.parseToJsonElement(editor.fields["serviceAccountJson"].orEmpty()).jsonObject
-                    if (obj["type"]?.jsonPrimitive?.content == "service_account") obj["client_email"]?.jsonPrimitive?.content else null
-                }.getOrNull() }
-                email?.let { Text("服务账号：$it\n请在 Play Console 邀请此邮箱并授予目标应用权限。") }
-            }
-            Text(editor.market.guide)
-            TextButton(onClick = { runCatching { uriHandler.openUri(editor.market.guideUrl) } }) { Text("官方文档 / 开发者平台") }
-            Text("全部留空保存可清除该市场凭证。")
-        } },
-        confirmButton = { TextButton(onClick = { dispatch(AppIntent.SaveCredentials) }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = { dispatch(AppIntent.CloseCredentials) }) { Text("取消") } }) }
+    state.credentialEditor?.let { editor -> CredentialDialog(editor, dispatch) }
     state.error?.let { error -> AlertDialog(onDismissRequest = { dispatch(AppIntent.DismissError) },
         title = { Text("提示") }, text = { Text(error) }, confirmButton = {
             TextButton(onClick = { dispatch(AppIntent.DismissError) }) { Text("确定") }
