@@ -25,6 +25,19 @@ internal fun ToolIcon(kind: String) {
                 line(.3f,tail,.5f,tip); line(.7f,tail,.5f,tip)
                 line(.15f,.65f,.15f,.88f);line(.15f,.88f,.85f,.88f);line(.85f,.88f,.85f,.65f)
             }
+            "external" -> {
+                line(.2f,.25f,.2f,.85f); line(.2f,.85f,.8f,.85f); line(.8f,.85f,.8f,.6f)
+                line(.2f,.25f,.45f,.25f); line(.45f,.55f,.85f,.15f)
+                line(.58f,.15f,.85f,.15f); line(.85f,.15f,.85f,.42f)
+            }
+            "settings" -> {
+                drawCircle(color, radius=w*.27f, style=Stroke(stroke))
+                drawCircle(color, radius=w*.08f, style=Stroke(stroke))
+                line(.5f,.08f,.5f,.22f); line(.5f,.78f,.5f,.92f)
+                line(.08f,.5f,.22f,.5f); line(.78f,.5f,.92f,.5f)
+                line(.2f,.2f,.3f,.3f); line(.7f,.7f,.8f,.8f)
+                line(.2f,.8f,.3f,.7f); line(.7f,.3f,.8f,.2f)
+            }
             "logs" -> {
                 drawRect(color, Offset(w*.15f,h*.1f), Size(w*.7f,h*.8f), style=Stroke(stroke))
                 line(.3f,.35f,.7f,.35f);line(.3f,.55f,.7f,.55f);line(.3f,.75f,.6f,.75f)

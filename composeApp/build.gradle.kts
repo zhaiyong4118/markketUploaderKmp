@@ -44,6 +44,7 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.example.apkmarketuploader.MainKt"
+        providers.gradleProperty("packagingJdk").orNull?.let { javaHome = it }
         jvmArgs += listOf("-Dapple.awt.application.name=APK 发布台", "-Dapple.awt.application.appearance=system")
 
         nativeDistributions {

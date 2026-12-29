@@ -17,6 +17,7 @@ import com.example.apkmarketuploader.presentation.*
 internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs: () -> Unit, onDetail: (String) -> Unit) {
     val profile = state.profiles.firstOrNull { it.packageName == state.selectedPackage }
     val locked = state.publishing || state.play.publishing
+    val uri = LocalUriHandler.current
     var menu by remember { mutableStateOf(false) }
     val domesticScroll = rememberScrollState()
     val playScroll = rememberScrollState()
@@ -78,10 +79,18 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text("市场状态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("点击市场配置凭证", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
-                            OutlinedButton(onClick = {
+                            TextButton(onClick = {
+                                val urls = if (state.tab == MarketTab.GooglePlay) listOf(Market.GooglePlay.consoleUrl)
+                                    else Market.entries.filter { it != Market.GooglePlay }.map { it.consoleUrl } + "https://app.open.qq.com/"
+                                urls.forEach { url -> runCatching { uri.openUri(url) } }
+                            }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                                ToolIcon("external"); Spacer(Modifier.width(4.dp)); Text("全部后台", style = MaterialTheme.typography.labelMedium)
+                            }
+                            val refreshing = if (state.tab == MarketTab.GooglePlay) state.play.loading else state.statuses.values.any { it.loading }
+                            OutlinedButton(enabled = !refreshing, onClick = {
                                 if (state.tab == MarketTab.GooglePlay) dispatch(AppIntent.PlayRefresh())
-                                else Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it)) }
-                            }) { ToolIcon("refresh"); Spacer(Modifier.width(5.dp)); Text("刷新") }
+                                else dispatch(AppIntent.RefreshAllMarkets)
+                            }) { if (refreshing) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.5.dp) else ToolIcon("refresh"); Spacer(Modifier.width(5.dp)); Text("刷新") }
                         }
                         Market.entries.filter { (it == Market.GooglePlay) == (state.tab == MarketTab.GooglePlay) }.forEach {
                             MarketCard(it, profile, state, dispatch, onDetail)
@@ -125,17 +134,20 @@ private fun MarketCard(market: Market, profile: AppProfile, state: AppState, dis
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             MarketBadge(market)
             Text(market.title, Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-            TextButton(enabled = !locked, onClick = { dispatch(AppIntent.OpenCredentials(market)) }, contentPadding = PaddingValues(5.dp)) { Text("配置") }
-            TextButton(onClick = { runCatching { uri.openUri(market.consoleUrl) } }, contentPadding = PaddingValues(5.dp)) { Text("后台") }
-            if (market != Market.GooglePlay) TextButton(enabled = configured && state.statuses[market]?.loading != true,
-                onClick = { dispatch(AppIntent.RefreshMarket(market)) }, contentPadding = PaddingValues(5.dp)) { Text("刷新") }
+            TextButton(enabled = !locked, onClick = { dispatch(AppIntent.OpenCredentials(market)) }, contentPadding = PaddingValues(5.dp)) { ToolIcon("settings"); Spacer(Modifier.width(3.dp)); Text("配置") }
+            TextButton(onClick = { runCatching { uri.openUri(market.consoleUrl) } }, contentPadding = PaddingValues(5.dp)) { ToolIcon("external"); Spacer(Modifier.width(3.dp)); Text("后台") }
+            TextButton(enabled = configured && (if (market == Market.GooglePlay) !state.play.loading && !state.play.publishing else state.statuses[market]?.loading != true),
+                onClick = { if (market == Market.GooglePlay) dispatch(AppIntent.PlayRefresh()) else dispatch(AppIntent.RefreshMarket(market)) }, contentPadding = PaddingValues(5.dp)) {
+                val refreshing = if (market == Market.GooglePlay) state.play.loading else state.statuses[market]?.loading == true
+                if (refreshing) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.5.dp) else ToolIcon("refresh")
+                Spacer(Modifier.width(3.dp)); Text("刷新")
+            }
         }
         HorizontalDivider(color = BorderColor)
         if (!configured) {
             StatusPill(market.status(profile.markets[market].orEmpty()))
             Text("配置完整凭证后可查询状态与发布", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
         } else if (market == Market.GooglePlay) {
-            if (state.play.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.play.releases.isEmpty() && !state.play.loading) Text("暂无正式版轨道信息", color = SecondaryText)
             state.play.releases.forEach { release ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -150,7 +162,6 @@ private fun MarketCard(market: Market, profile: AppProfile, state: AppState, dis
             val status = state.statuses[market]
             when {
                 status == null -> Text("待刷新", color = SecondaryText)
-                status.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 status.error != null -> Text(status.error, color = MaterialTheme.colorScheme.error, maxLines = 3,
                     modifier = Modifier.clickable { onDetail(status.error) })
                 else -> {
@@ -178,8 +189,8 @@ private fun TencentCard() {
     Panel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("应用宝", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-            TextButton(onClick = { guide = true }) { Text("配置") }
-            TextButton(onClick = { uri.openUri("https://app.open.qq.com/") }) { Text("后台") }
+            TextButton(onClick = { guide = true }) { ToolIcon("settings"); Spacer(Modifier.width(3.dp)); Text("配置") }
+            TextButton(onClick = { uri.openUri("https://app.open.qq.com/") }) { ToolIcon("external"); Spacer(Modifier.width(3.dp)); Text("后台") }
         }
         StatusPill("仅支持后台")
         Text("应用宝暂无可用自动发布 API，请前往开发者后台操作。", color = SecondaryText, style = MaterialTheme.typography.bodySmall)

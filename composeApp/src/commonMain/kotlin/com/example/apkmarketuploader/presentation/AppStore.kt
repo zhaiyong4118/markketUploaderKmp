@@ -63,6 +63,18 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
         }
         try {
             when (intent) {
+                AppIntent.RefreshAllMarkets -> {
+                    val snapshot = mutableState.value
+                    val profile = snapshot.profiles.firstOrNull { it.packageName == snapshot.selectedPackage } ?: return
+                    val targets = Market.entries.filter { it != Market.GooglePlay && it.configured(profile.markets[it].orEmpty()) }
+                    if (targets.isEmpty() || targets.any { snapshot.statuses[it]?.loading == true }) return
+                    if (targets.any { refreshTimes[it]?.elapsedNow()?.inWholeSeconds?.let { seconds -> seconds < 5 } == true }) {
+                        effectChannel.trySend(AppEffect.Notice("刷新过于频繁，请 5 秒后再试"))
+                        return
+                    }
+                    targets.forEach { process(AppIntent.RefreshMarket(it, force = true)) }
+                    return
+                }
                 is AppIntent.PlayRefresh -> {
                     val snapshot = mutableState.value
                     if (snapshot.play.publishing || snapshot.play.loading) return

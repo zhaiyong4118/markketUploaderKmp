@@ -9,6 +9,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectable
@@ -30,8 +32,8 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
     Surface(shape = RoundedCornerShape(8.dp),
         color = if (dropHovered) MaterialTheme.colorScheme.primaryContainer else Color.White,
         border = BorderStroke(if (dropHovered) 2.dp else 1.dp, if (dropHovered) MaterialTheme.colorScheme.primary else BorderColor)) {
-        Column(Modifier.fillMaxWidth().then(dropModifier).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(Modifier.fillMaxWidth().height(180.dp).then(dropModifier).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)) {
             if (info == null) {
                 Text("↑", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                 Text(if (dropHovered) "松开鼠标，读取文件" else if (isAab) "拖拽 AAB 文件到这里" else "拖拽 APK 文件到这里", fontWeight = FontWeight.Bold)
@@ -58,9 +60,20 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text("更新说明", fontWeight = FontWeight.SemiBold)
-    OutlinedTextField(value = (if (isAab) state.googleNotes else state.domesticNotes)[profile.packageName].orEmpty(),
-        onValueChange = { dispatch(AppIntent.EditReleaseNotes(it, isAab)) }, placeholder = { Text("填写本次更新内容（选填）") },
+    val savedNotes = (if (isAab) state.googleNotes else state.domesticNotes)[profile.packageName].orEmpty()
+    // TextFieldValue owns immediate IME composition and selection; disk acknowledgements must not rewind them.
+    var notesEditor by remember(profile.packageName, isAab) {
+        mutableStateOf(TextFieldValue(savedNotes, selection = TextRange(savedNotes.length)))
+    }
+    OutlinedTextField(value = notesEditor,
+        onValueChange = { value ->
+            val textChanged = notesEditor.text != value.text
+            notesEditor = value
+            if (textChanged) dispatch(AppIntent.EditReleaseNotes(value.text, isAab))
+        }, placeholder = { Text("填写本次更新内容（选填）") },
         modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !running, shape = RoundedCornerShape(6.dp))
+    Text(if (notesEditor.text == savedNotes) "已保存到本地" else "正在保存…", color = SecondaryText,
+        style = MaterialTheme.typography.labelSmall)
     }
     if (isAab) {
         Text("正式版 production · zh-CN · 全量发布", color = SecondaryText, style = MaterialTheme.typography.bodySmall)

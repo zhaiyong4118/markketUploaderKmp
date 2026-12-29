@@ -115,3 +115,9 @@ AAB 图标新增 application:icon 编译引用 → resources.pb Package/Type/Ent
 拖拽反馈：平台适配增加进入/离开/结束/放下回调，remember 稳定 DragAndDropTarget 以避免悬停重组替换目标；APK/AAB 区与公钥输入框提供底色/边框/松开提示。保留发布禁用和放下后格式校验。静态检查通过，未编译/未运行。
 
 应用品牌：直接复制 Flutter 512px AppIcon 和其构建产物中的 AppIcon.icns；配置主窗口/日志窗口/Dock/工具栏图标及 macOS 打包名称「APK 发布台」。独立 KMP bundle ID 不覆盖源应用。未打包或运行验证。
+
+本轮按用户要求暂停 Release 排障；新增全部后台入口（国内五市场+应用宝，Google Play 当前页 Console），卡片操作补既有轻量矢量图标。包体区域固定180dp，刷新保持旧状态内容并在刷新按钮内显示等尺寸加载提示，移除卡片内容进度条。SPEC 同步。静态检查通过，未编译。
+
+刷新提示修复：顶部全局刷新从逐市场公开意图改为单一 RefreshAllMarkets，批量入口统一检查加载中与五秒冷却，冷却期只发送一条提示；逐市场按钮保留独立冷却。静态检查通过，未运行验证。与 SPEC 全局冷却契约一致。
+
+更新说明光标修复：使用按包名/页面隔离的 TextFieldValue 即时保留 selection 与 IME composition，仅文本变化派发 MVI 意图，避免异步保存回传旧值导致光标跳动。界面根据 Store（写盘成功后才更新）显示保存状态。核对现有 publish_preferences.json 按包名分别持久化国内/Google Play 更新说明，启动加载恢复，发布成功或失败均不清空。静态检查通过，未运行输入与重启验证。

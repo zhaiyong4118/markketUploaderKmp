@@ -48,6 +48,7 @@ sealed interface AppIntent {
     data object InvertMarkets : AppIntent
     data class EditReleaseNotes(val text: String, val google: Boolean) : AppIntent
     data class RestorePublishPreferences(val preferences: PublishPreferences) : AppIntent
+    data object RefreshAllMarkets : AppIntent
     data class RefreshMarket(val market: Market, val force: Boolean = false) : AppIntent
     data class QueryFinished(val market: Market, val profile: AppProfile, val generation: Long, val result: MarketStatus) : AppIntent
     data class MarketLoading(val market: Market) : AppIntent
@@ -115,8 +116,8 @@ fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
     is AppIntent.RestorePublishPreferences -> state.copy(uploadMode = intent.preferences.mode,
         domesticNotes = intent.preferences.domesticNotes, googleNotes = intent.preferences.googleNotes)
     is AppIntent.QueryFinished -> state.copy(statuses = state.statuses + (intent.market to intent.result))
-    is AppIntent.MarketLoading -> state.copy(statuses = state.statuses + (intent.market to MarketStatus(loading = true)))
-    is AppIntent.RefreshMarket -> state
+    is AppIntent.MarketLoading -> state.copy(statuses = state.statuses + (intent.market to (state.statuses[intent.market] ?: MarketStatus()).copy(loading = true)))
+    AppIntent.RefreshAllMarkets, is AppIntent.RefreshMarket -> state
     is AppIntent.DropPackage, is AppIntent.ChoosePackage -> state
     is AppIntent.PackageSelected -> if (intent.aab) state.copy(aab = intent.info) else state.copy(apk = intent.info, selectedMarkets = state.selectableMarkets, tasks = emptyMap())
     is AppIntent.OpenCredentials -> state.copy(credentialEditor = CredentialEditor(intent.market,
