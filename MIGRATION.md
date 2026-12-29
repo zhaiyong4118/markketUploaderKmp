@@ -58,3 +58,5 @@ AppState 是不可变快照，reducer 为纯函数。后续文件与网络操作
 阶段三后续：用户确认上一增量编译通过。APK 图标新增读取 application:icon 与 ARSC 简单条目，支持资源别名、稀疏编码、offset16 和密度排序；精确路径失败再回退常见文件名。AAB 资源表与自适应图标仍待实现。
 
 AAB 图标新增 application:icon 编译引用 → resources.pb Package/Type/Entry/ConfigValue → 文件路径，支持 ID/名称引用与密度优先。资源表或精准读取失败仍回退；自适应图标 XML 前景/背景合成尚未完成。本轮未运行编译（Agent 全局 Gradle 写入权限仍受限）。
+
+自适应图标增量：APK AXML 与 AAB protobuf adaptive-icon 的 foreground/background 读取；支持位图前景、位图或颜色背景，合成为 192×192 PNG；颜色资源引用有循环/深度限制。向量 drawable 前景和更复杂 drawable 嵌套尚不支持，会继续尝试位图候选和文件名兜底。用户确认上次资源表增量编译通过；本轮未编译。

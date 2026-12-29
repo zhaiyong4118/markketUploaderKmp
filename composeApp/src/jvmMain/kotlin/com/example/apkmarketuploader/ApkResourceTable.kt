@@ -87,6 +87,21 @@ internal class ApkResourceTable(private val bytes: ByteArray) {
             values.getOrPut(id) { mutableListOf() }.add(Value(bytes[value + 3].toInt() and 255, i32(value + 4), density))
         }
     }
+    fun color(id: Int, seen: Set<Int> = emptySet()): Int? {
+        if (id in seen || seen.size >= 8) return null
+        return values[id].orEmpty().firstNotNullOfOrNull { value -> when (value.type) {
+            1 -> color(value.data, seen + id)
+            0x1c, 0x10, 0x11 -> value.data
+            0x1d -> value.data or 0xff000000.toInt()
+            0x1e, 0x1f -> {
+                val a = if (value.type == 0x1f) 255 else ((value.data ushr 12) and 15) * 17
+                (a shl 24) or (((value.data ushr 8) and 15) * 17 shl 16) or
+                    (((value.data ushr 4) and 15) * 17 shl 8) or ((value.data and 15) * 17)
+            }
+            else -> null
+        } }
+    }
+
     fun paths(id: Int, seen: Set<Int> = emptySet()): List<Candidate> {
         if (id in seen || seen.size >= 8) return emptyList()
         return values[id].orEmpty().flatMap { value -> when (value.type) {

@@ -27,20 +27,47 @@ object PackageInspector {
         } catch (_: Exception) { info.copy(parseFailed = true) }
     }
 
+    private fun compositeIcon(foreground: ByteArray, background: Int?, backgroundImage: ByteArray? = null): ByteArray? = runCatching {
+        org.jetbrains.skia.Surface.makeRasterN32Premul(192, 192).use { surface ->
+            surface.canvas.clear(background ?: 0x00000000)
+            val destination = org.jetbrains.skia.Rect.makeWH(192f, 192f)
+            backgroundImage?.let { bytes -> org.jetbrains.skia.Image.makeFromEncoded(bytes).use {
+                surface.canvas.drawImageRect(it, destination)
+            } }
+            org.jetbrains.skia.Image.makeFromEncoded(foreground).use {
+                surface.canvas.drawImageRect(it, destination)
+            }
+            surface.makeImageSnapshot().use { it.encodeToData()?.use { data -> data.bytes } }
+        }
+    }.getOrNull()
+
     private fun referencedApkIcon(zip: ZipFile, attrs: Map<String, String>): ByteArray? = runCatching {
         val icon = attrs["application:icon"] ?: return null
-        val paths = if (icon.startsWith("@")) {
-            val entry = zip.getEntry("resources.arsc") ?: return null
-            require(entry.size in 1..(64L * 1024 * 1024))
-            val bytes = zip.getInputStream(entry).use { it.readNBytes(64 * 1024 * 1024 + 1) }
-            require(bytes.size <= 64 * 1024 * 1024)
-            ApkResourceTable(bytes).paths(icon.drop(1).toLong(16).toInt()).map { it.path }
-        } else listOf(icon)
-        paths.firstNotNullOfOrNull { path ->
-            val entry = zip.getEntry(path) ?: return@firstNotNullOfOrNull null
-            if (entry.size !in 1..(4L * 1024 * 1024)) return@firstNotNullOfOrNull null
-            val bytes = zip.getInputStream(entry).use { it.readNBytes(4 * 1024 * 1024 + 1) }
-            bytes.takeIf { it.size <= 4 * 1024 * 1024 && decodePackageIcon(it) != null }
+        fun read(path: String, limit: Int): ByteArray? {
+            val entry = zip.getEntry(path) ?: return null
+            if (entry.size !in 1..limit.toLong()) return null
+            return zip.getInputStream(entry).use { it.readNBytes(limit + 1) }.takeIf { it.size <= limit }
+        }
+        val table by lazy { read("resources.arsc", 64 * 1024 * 1024)?.let(::ApkResourceTable) }
+        fun paths(value: String) = if (value.startsWith("@"))
+            table?.paths(value.drop(1).toLong(16).toInt())?.map { it.path }.orEmpty() else listOf(value)
+        fun bitmap(value: String): ByteArray? = paths(value).firstNotNullOfOrNull { path ->
+            if (path.endsWith(".xml")) null else read(path, 4 * 1024 * 1024)?.takeIf { decodePackageIcon(it) != null }
+        }
+        paths(icon).firstNotNullOfOrNull { path ->
+            if (!path.endsWith(".xml")) return@firstNotNullOfOrNull bitmap(path)
+            val xml = read(path, 4 * 1024 * 1024)?.let { axmlManifest(it, requireManifest = false) }
+                ?: return@firstNotNullOfOrNull null
+            val foreground = xml["foreground:drawable"]?.let(::bitmap) ?: return@firstNotNullOfOrNull null
+            val background = xml["background:drawable"]
+            val color = background?.let { value ->
+                when {
+                    value.startsWith("@") -> table?.color(value.drop(1).toLong(16).toInt())
+                    value.startsWith("#") -> value.drop(1).toLong(16).toInt()
+                    else -> null
+                }
+            }
+            compositeIcon(foreground, color, background?.let(::bitmap))
         }
     }.getOrNull()
 
@@ -84,12 +111,52 @@ object PackageInspector {
                 }
             }
         }
-        resolve(initialId, initialName, emptySet()).sortedByDescending { it.first }.firstNotNullOfOrNull { (_, path) ->
+        fun itemPaths(item: List<Field>): List<Pair<Int, String>> {
+            val file = item.message(5).text(1)
+            val reference = item.message(1)
+            return if (file.isNotEmpty()) listOf(0 to file) else resolve(reference.number(2), reference.text(3), emptySet())
+        }
+        fun bitmap(item: List<Field>): ByteArray? = itemPaths(item).sortedByDescending { it.first }.firstNotNullOfOrNull { (_, path) ->
             if (path.endsWith(".xml")) return@firstNotNullOfOrNull null
             val entry = zip.getEntry("base/$path") ?: return@firstNotNullOfOrNull null
             if (entry.size !in 1..(4L * 1024 * 1024)) return@firstNotNullOfOrNull null
-            val bytes = zip.getInputStream(entry).use { it.readNBytes(4 * 1024 * 1024 + 1) }
-            bytes.takeIf { it.size <= 4 * 1024 * 1024 && decodePackageIcon(it) != null }
+            read("base/$path").takeIf { it.size <= 4 * 1024 * 1024 && decodePackageIcon(it) != null }
+        }
+        fun color(item: List<Field>, seen: Set<Int> = emptySet()): Int? {
+            val primitive = item.message(7)
+            primitive.firstOrNull { it.number in 9..12 }?.let { field ->
+                val value = field.integer?.toInt() ?: return null
+                return when (field.number) {
+                    9 -> value
+                    10 -> value or 0xff000000.toInt()
+                    else -> {
+                        val alpha = if (field.number == 12) 255 else ((value ushr 12) and 15) * 17
+                        (alpha shl 24) or (((value ushr 8) and 15) * 17 shl 16) or
+                            (((value ushr 4) and 15) * 17 shl 8) or ((value and 15) * 17)
+                    }
+                }
+            }
+            val reference = item.message(1)
+            val id = reference.number(2); val name = reference.text(3)
+            val entry = entries.firstOrNull { (id != 0 && it.id == id) || (name.isNotEmpty() &&
+                (it.name == name || it.name.substringAfter(':') == name)) } ?: return null
+            if (entry.id in seen || seen.size >= 8) return null
+            return entry.items.firstNotNullOfOrNull { color(it.second, seen + entry.id) }
+        }
+        resolve(initialId, initialName, emptySet()).sortedByDescending { it.first }.firstNotNullOfOrNull { (_, path) ->
+            if (!path.endsWith(".xml")) {
+                val entry = zip.getEntry("base/$path") ?: return@firstNotNullOfOrNull null
+                if (entry.size !in 1..(4L * 1024 * 1024)) return@firstNotNullOfOrNull null
+                return@firstNotNullOfOrNull read("base/$path").takeIf { it.size <= 4 * 1024 * 1024 && decodePackageIcon(it) != null }
+            }
+            val xml = fields(read("base/$path")).message(1)
+            if (xml.text(3) != "adaptive-icon") return@firstNotNullOfOrNull null
+            val children = xml.messages(5).map { it.message(1) }
+            fun drawable(tag: String) = children.firstOrNull { it.text(3) == tag }
+                ?.messages(4)?.firstOrNull { it.text(2) == "drawable" }?.message(6).orEmpty()
+            val foreground = bitmap(drawable("foreground")) ?: return@firstNotNullOfOrNull null
+            val background = drawable("background")
+            compositeIcon(foreground, color(background), bitmap(background))
         }
     }.getOrNull()
 
@@ -115,7 +182,7 @@ object PackageInspector {
         }
     }.getOrNull()
 
-    private fun axmlManifest(bytes: ByteArray): Map<String, String> {
+    private fun axmlManifest(bytes: ByteArray, requireManifest: Boolean = true): Map<String, String> {
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         fun u16(i: Int) = b.getShort(i).toInt() and 65535
         fun i32(i: Int) = b.getInt(i)
@@ -153,7 +220,7 @@ object PackageInspector {
             if (u16(pos) == 0x102) {
                 val ext = pos + u16(pos + 2)
                 val tag = strings.getOrNull(i32(ext + 4))
-                if (tag == "manifest" || tag == "application") {
+                if (tag == "manifest" || tag == "application" || tag == "foreground" || tag == "background") {
                     val stride = u16(ext + 10)
                     require(stride >= 20)
                     attributes.putAll(buildMap {
@@ -165,6 +232,7 @@ object PackageInspector {
                             val type = bytes[at + 15].toInt() and 255
                             val value = raw ?: if (type == 3) strings.getOrNull(i32(at + 16))
                                 else if (type == 1) "@" + i32(at + 16).toUInt().toString(16)
+                                else if (type in 0x1c..0x1f) "#" + i32(at + 16).toUInt().toString(16)
                                 else if (type == 0x10 || type == 0x11) i32(at + 16).toUInt().toString() else null
                             if (value != null) put(if (tag == "manifest") key else "application:$key", value)
                         }
@@ -173,7 +241,7 @@ object PackageInspector {
             }
             pos += size
         }
-        require(attributes.containsKey("package")) { "Missing manifest" }
+        require(!requireManifest || attributes.containsKey("package")) { "Missing manifest" }
         return attributes
     }
 
