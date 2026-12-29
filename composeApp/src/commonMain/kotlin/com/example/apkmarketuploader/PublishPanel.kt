@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import com.example.apkmarketuploader.presentation.*
 
 @Composable
@@ -65,34 +67,31 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
     } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("发布市场", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            TextButton(enabled = !running, onClick = { dispatch(AppIntent.SelectAllMarkets) }) { Text("全选") }
-            TextButton(enabled = !running, onClick = { dispatch(AppIntent.InvertMarkets) }) { Text("反选") }
+            val allSelected = state.selectableMarkets.isNotEmpty() && state.selectedMarkets.containsAll(state.selectableMarkets)
+            TextButton(enabled = !running && state.selectableMarkets.isNotEmpty(), onClick = {
+                dispatch(if (allSelected) AppIntent.InvertMarkets else AppIntent.SelectAllMarkets)
+            }) { Text(if (allSelected) "反选" else "全选") }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Market.entries.filter { it != Market.GooglePlay }.forEach { market ->
-                Surface(shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, BorderColor), color = Color.White) {
-                    Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = market in state.selectedMarkets, enabled = market in state.selectableMarkets && !running,
-                            onCheckedChange = { dispatch(AppIntent.ToggleMarket(market)) })
-                        MarketBadge(market)
-                        Column(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
-                            Text(market.title)
-                            if (market == Market.Xiaomi && state.uploadMode == UploadMode.UploadOnly) Text("不支持仅上传", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-                            else if (market !in state.selectableMarkets) Text("凭证未配置完整", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
+                val selected = market in state.selectedMarkets
+                val enabled = market in state.selectableMarkets && !running
+                SelectionItem(selected, enabled, Role.Checkbox, onClick = { dispatch(AppIntent.ToggleMarket(market)) }) {
+                    MarketBadge(market)
+                    Text(market.title, style = MaterialTheme.typography.bodyMedium)
+                    if (market == Market.Xiaomi && state.uploadMode == UploadMode.UploadOnly)
+                        Text("不支持仅上传", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                    else if (market !in state.selectableMarkets)
+                        Text("未配置", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                 }
             }
 
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = state.uploadMode == UploadMode.UploadAndSubmit, enabled = !running,
-                onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) })
-            Text("上传并提交审核")
-            Spacer(Modifier.width(12.dp))
-            RadioButton(selected = state.uploadMode == UploadMode.UploadOnly, enabled = !running,
-                onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) })
-            Text("仅上传不提审")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SelectionItem(state.uploadMode == UploadMode.UploadAndSubmit, !running, Role.RadioButton,
+                onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) }) { Text("上传并提交审核") }
+            SelectionItem(state.uploadMode == UploadMode.UploadOnly, !running, Role.RadioButton,
+                onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) }) { Text("仅上传不提审") }
         }
         Button(enabled = !running && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
             onClick = { dispatch(AppIntent.PublishDomestic) }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
@@ -113,3 +112,17 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
 }
 
 private fun formatSize(bytes: Long): String = if (bytes >= 1024 * 1024) "${bytes / (1024 * 1024)} MB" else "${bytes / 1024} KB"
+
+@Composable
+private fun SelectionItem(selected: Boolean, enabled: Boolean, role: Role, onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    Surface(shape = RoundedCornerShape(6.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else if (enabled) Color.White else MutedSurface,
+        border = BorderStroke(1.dp, if (selected) primary else BorderColor),
+        contentColor = if (!enabled) SecondaryText else if (selected) primary else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}

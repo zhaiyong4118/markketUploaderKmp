@@ -204,10 +204,10 @@ private fun TencentCard() {
 @Composable
 internal fun MarketBadge(market: Market) {
     val color = when (market) { Market.Huawei -> Color(0xFFE32636); Market.Xiaomi -> Color(0xFFFF6900); Market.Oppo -> Color(0xFF008A45); Market.Vivo -> Color(0xFF415FFF); Market.Honor -> Color(0xFF171A22); Market.GooglePlay -> Color(0xFF168E63) }
-    Surface(color = color, shape = RoundedCornerShape(6.dp), modifier = Modifier.size(28.dp)) {
+    Surface(color = color, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(20.dp)) {
         Box(contentAlignment = Alignment.Center) {
             val logo = marketLogo(market)
-            if (logo != null) Image(logo, contentDescription = market.title, modifier = Modifier.size(19.dp))
+            if (logo != null) Image(logo, contentDescription = market.title, modifier = Modifier.size(14.dp))
             else Text("▶", color = Color.White, fontWeight = FontWeight.Bold)
         }
     }
