@@ -27,7 +27,7 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
-                    Text("↑", Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                    Text("↑", Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = Color.White, style = MaterialTheme.typography.titleLarge)
                 }
                 Column { Text("APK 发布台", fontWeight = FontWeight.Bold); Text("多应用市场发布工具", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
                 Box(Modifier.weight(1f)) {
@@ -49,7 +49,7 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (profile == null) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("还没有应用配置", style = MaterialTheme.typography.headlineSmall)
+                Text("还没有应用配置", style = MaterialTheme.typography.titleLarge)
                 Text("添加应用包名并配置市场凭证，即可查询状态与发布版本。", Modifier.padding(16.dp), color = SecondaryText)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(enabled = !state.busy, onClick = { dispatch(AppIntent.OpenProfileEditor) }) { Text("新增配置") }
@@ -60,7 +60,7 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
             Surface(color = Color.White) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MarketTab.entries.forEach { tab ->
-                        TextButton(onClick = { dispatch(AppIntent.SelectTab(tab)) }) {
+                        TextButton(onClick = { dispatch(AppIntent.SelectTab(tab)) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 5.dp)) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(if (tab == MarketTab.Domestic) "国内市场" else "Google Play",
                                     color = if (state.tab == tab) MaterialTheme.colorScheme.primary else SecondaryText,
@@ -106,7 +106,7 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
 @Composable
 private fun Panel(content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, BorderColor), color = Color.White) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(5.dp), content = content)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp), content = content)
     }
 }
 

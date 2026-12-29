@@ -19,8 +19,10 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
     val isAab = state.tab == MarketTab.GooglePlay
     val info = if (isAab) state.aab else state.apk
     val running = if (isAab) state.play.publishing else state.publishing
-    Text(if (isAab) "发布 AAB" else "发布 APK", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(if (isAab) "发布 AAB" else "发布 APK", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     Text(if (isAab) "发布到 Google Play 正式版轨道" else "上传安装包，一次发布至多个应用市场", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+    }
     val dropModifier = if (running) Modifier else Modifier.packageDropTarget { dispatch(AppIntent.DropPackage(it, isAab)) }
     Surface(shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
         Column(Modifier.fillMaxWidth().then(dropModifier).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -48,10 +50,12 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
             }
         }
     }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text("更新说明", fontWeight = FontWeight.SemiBold)
     OutlinedTextField(value = (if (isAab) state.googleNotes else state.domesticNotes)[profile.packageName].orEmpty(),
         onValueChange = { dispatch(AppIntent.EditReleaseNotes(it, isAab)) }, placeholder = { Text("填写本次更新内容（选填）") },
         modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !running, shape = RoundedCornerShape(6.dp))
+    }
     if (isAab) {
         Text("正式版 production · zh-CN · 全量发布", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -87,15 +91,21 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
             }
 
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SelectionItem(state.uploadMode == UploadMode.UploadAndSubmit, !running, Role.RadioButton,
-                onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) }) { Text("上传并提交审核") }
-            SelectionItem(state.uploadMode == UploadMode.UploadOnly, !running, Role.RadioButton,
-                onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) }) { Text("仅上传不提审") }
-        }
-        Button(enabled = !running && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
-            onClick = { dispatch(AppIntent.PublishDomestic) }, modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(6.dp)) {
-            Text(if (running) "发布进行中…" else if (state.uploadMode == UploadMode.UploadOnly) "上传至所选市场" else "上传并提交审核")
+        Surface(color = Color.White, shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, BorderColor)) {
+            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SelectionItem(state.uploadMode == UploadMode.UploadAndSubmit, !running, Role.RadioButton,
+                        onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) }) { Text("上传并提交审核", style = MaterialTheme.typography.labelLarge) }
+                    SelectionItem(state.uploadMode == UploadMode.UploadOnly, !running, Role.RadioButton,
+                        onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) }) { Text("仅上传不提审", style = MaterialTheme.typography.labelLarge) }
+                }
+                Button(enabled = !running && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
+                    onClick = { dispatch(AppIntent.PublishDomestic) }, modifier = Modifier.height(38.dp), shape = RoundedCornerShape(6.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp)) {
+                    Text(if (running) "发布进行中…" else "开始发布")
+                }
+            }
         }
         state.tasks.forEach { (market, task) ->
             Surface(shape = RoundedCornerShape(6.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
@@ -119,10 +129,10 @@ private fun SelectionItem(selected: Boolean, enabled: Boolean, role: Role, onCli
     val primary = MaterialTheme.colorScheme.primary
     Surface(shape = RoundedCornerShape(6.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else if (enabled) Color.White else MutedSurface,
-        border = BorderStroke(1.dp, if (selected) primary else BorderColor),
+        border = BorderStroke(1.dp, if (selected) primary.copy(alpha = 0.4f) else BorderColor),
         contentColor = if (!enabled) SecondaryText else if (selected) primary else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
