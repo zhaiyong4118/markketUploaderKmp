@@ -47,7 +47,7 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
 
     private suspend fun process(intent: AppIntent) {
         val currentState = mutableState.value
-        val configMutation = intent is AppIntent.SelectProfile || intent == AppIntent.DeleteSelectedProfile ||
+        val configMutation = intent is AppIntent.DeleteProfile || intent is AppIntent.SelectProfile || intent == AppIntent.DeleteSelectedProfile ||
             intent == AppIntent.ImportProfile || intent == AppIntent.ConfirmImport || intent == AppIntent.SaveCredentials ||
             intent == AppIntent.SaveProfileEditor || intent is AppIntent.AddProfile || intent is AppIntent.ProfileImported || intent is AppIntent.CredentialsValidated
         val domesticMutation = intent is AppIntent.SetUploadMode || intent is AppIntent.ToggleMarket ||

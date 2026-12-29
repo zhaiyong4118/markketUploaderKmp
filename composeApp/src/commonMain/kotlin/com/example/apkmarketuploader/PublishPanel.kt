@@ -19,14 +19,14 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
     val isAab = state.tab == MarketTab.GooglePlay
     val info = if (isAab) state.aab else state.apk
     val running = if (isAab) state.play.publishing else state.publishing
-    Text(if (isAab) "发布 AAB" else "发布 APK", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    Text(if (isAab) "发布 AAB" else "发布 APK", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Text(if (isAab) "发布到 Google Play 正式版轨道" else "上传安装包，一次发布至多个应用市场", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
     val dropModifier = if (running) Modifier else Modifier.packageDropTarget { dispatch(AppIntent.DropPackage(it, isAab)) }
     Surface(shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
-        Column(Modifier.fillMaxWidth().then(dropModifier).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().then(dropModifier).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (info == null) {
-                Text("↑", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                Text("↑", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                 Text(if (isAab) "拖拽 AAB 文件到这里" else "拖拽 APK 文件到这里", fontWeight = FontWeight.Bold)
                 Text(if (isAab) "仅支持 .aab 文件" else "仅支持 .apk 文件 · Google Play 请使用 AAB", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(enabled = !running, onClick = { dispatch(AppIntent.ChoosePackage(isAab)) }) { Text("选择文件") }
@@ -51,7 +51,7 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
     Text("更新说明", fontWeight = FontWeight.SemiBold)
     OutlinedTextField(value = (if (isAab) state.googleNotes else state.domesticNotes)[profile.packageName].orEmpty(),
         onValueChange = { dispatch(AppIntent.EditReleaseNotes(it, isAab)) }, placeholder = { Text("填写本次更新内容（选填）") },
-        modifier = Modifier.fillMaxWidth(), minLines = 4, enabled = !running, shape = RoundedCornerShape(6.dp))
+        modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !running, shape = RoundedCornerShape(6.dp))
     if (isAab) {
         Text("正式版 production · zh-CN · 全量发布", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -60,7 +60,7 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
         }
         state.play.message?.let { Text(it, color = if (state.play.retryLocked) MaterialTheme.colorScheme.error else SecondaryText) }
         Button(enabled = !running && !state.play.retryLocked && info != null && Market.GooglePlay.configured(profile.markets[Market.GooglePlay].orEmpty()),
-            onClick = { dispatch(AppIntent.PlayRequestPublish) }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+            onClick = { dispatch(AppIntent.PlayRequestPublish) }, modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(6.dp)) {
             Text(if (running) "发布进行中…" else if (state.play.uploadOnly) "保存正式版草稿" else "提交正式版发布")
         }
         if (state.play.retryLocked) TextButton(onClick = { dispatch(AppIntent.PlayRequestUnlock) }) { Text("已在 Console 核实，解除重试锁") }
@@ -94,7 +94,7 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
                 onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) }) { Text("仅上传不提审") }
         }
         Button(enabled = !running && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
-            onClick = { dispatch(AppIntent.PublishDomestic) }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+            onClick = { dispatch(AppIntent.PublishDomestic) }, modifier = Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(6.dp)) {
             Text(if (running) "发布进行中…" else if (state.uploadMode == UploadMode.UploadOnly) "上传至所选市场" else "上传并提交审核")
         }
         state.tasks.forEach { (market, task) ->

@@ -2,6 +2,7 @@ package com.example.apkmarketuploader
 
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
@@ -17,5 +18,5 @@ internal fun PublisherTheme(content: @Composable () -> Unit) {
         surface = Color.White, background = PageBackground, onSurface = Color(0xFF1A1D26),
         error = Color(0xFFDC2626), outline = Color(0xFFD6DAE4), outlineVariant = BorderColor),
         shapes = Shapes(small = RoundedCornerShape(4.dp), medium = RoundedCornerShape(6.dp), large = RoundedCornerShape(8.dp)),
-        content = content)
+        content = { CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 32.dp) { content() } })
 }

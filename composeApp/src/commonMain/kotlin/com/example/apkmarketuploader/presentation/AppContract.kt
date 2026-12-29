@@ -71,6 +71,7 @@ sealed interface AppIntent {
     data object ImportCredentialFile : AppIntent
     data class Restore(val profiles: List<AppProfile>, val selectedPackage: String?) : AppIntent
     data class PersistenceFailed(val message: String) : AppIntent
+    data class DeleteProfile(val packageName: String) : AppIntent
     data object DeleteSelectedProfile : AppIntent
     data class SelectTab(val tab: MarketTab) : AppIntent
     data class AddProfile(val packageName: String, val displayName: String) : AppIntent
@@ -146,6 +147,11 @@ fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
         selectedPackage = intent.selectedPackage?.takeIf { name -> intent.profiles.any { it.packageName == name } }
             ?: intent.profiles.firstOrNull()?.packageName, busy = false)
     is AppIntent.PersistenceFailed -> state.copy(error = intent.message, busy = false)
+    is AppIntent.DeleteProfile -> {
+        val remaining = state.profiles.filterNot { it.packageName == intent.packageName }
+        state.copy(profiles = remaining, selectedPackage = if (state.selectedPackage == intent.packageName)
+            remaining.firstOrNull()?.packageName else state.selectedPackage)
+    }
     AppIntent.DeleteSelectedProfile -> {
         val remaining = state.profiles.filterNot { it.packageName == state.selectedPackage }
         state.copy(profiles = remaining, selectedPackage = remaining.firstOrNull()?.packageName)

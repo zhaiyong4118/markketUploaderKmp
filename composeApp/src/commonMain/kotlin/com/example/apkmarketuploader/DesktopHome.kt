@@ -18,39 +18,32 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
     val profile = state.profiles.firstOrNull { it.packageName == state.selectedPackage }
     val locked = state.publishing || state.play.publishing
     var menu by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
     val domesticScroll = rememberScrollState()
     val playScroll = rememberScrollState()
     val domesticStatusScroll = rememberScrollState()
     val playStatusScroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(PageBackground)) {
         Surface(color = Color.White) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(6.dp)) {
-                    Text("↑", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                    Text("↑", Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = Color.White, style = MaterialTheme.typography.headlineSmall)
                 }
                 Column { Text("APK 发布台", fontWeight = FontWeight.Bold); Text("多应用市场发布工具", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
                 Box(Modifier.weight(1f)) {
-                    OutlinedButton(enabled = !state.busy && !locked, onClick = { menu = true }) {
+                    OutlinedButton(enabled = !state.busy && !locked, shape = RoundedCornerShape(6.dp), onClick = { menu = true }) {
                         Column(horizontalAlignment = Alignment.Start) {
                             Text(profile?.let { it.displayName.ifBlank { it.packageName } } ?: "选择应用配置")
                             profile?.let { Text(it.packageName, style = MaterialTheme.typography.labelSmall, color = SecondaryText) }
                         }
                         Text("  ▾")
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        state.profiles.forEach { item -> DropdownMenuItem(text = { Column { Text(item.displayName.ifBlank { item.packageName }); Text(item.packageName, style = MaterialTheme.typography.labelSmall) } },
-                            onClick = { menu = false; dispatch(AppIntent.SelectProfile(item.packageName)) }) }
-                        HorizontalDivider()
-                        DropdownMenuItem(text = { Text("新增应用配置") }, onClick = { menu = false; dispatch(AppIntent.OpenProfileEditor) })
-                        if (profile != null) DropdownMenuItem(text = { Text("删除当前配置", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; confirmDelete = true })
-                    }
+
                 }
                 profile?.let { Text("${Market.entries.count { market -> market.configured(it.markets[market].orEmpty()) }} / 6 个市场已配置", color = SecondaryText, style = MaterialTheme.typography.labelMedium) }
-                OutlinedButton(enabled = !state.busy && !locked, onClick = { dispatch(AppIntent.ImportProfile) }) { ToolIcon("import"); Spacer(Modifier.width(6.dp)); Text("导入") }
-                OutlinedButton(enabled = profile != null && !state.busy, onClick = { dispatch(AppIntent.RequestExport) }) { ToolIcon("export"); Spacer(Modifier.width(6.dp)); Text("导出") }
-                OutlinedButton(onClick = onLogs) { ToolIcon("logs"); Spacer(Modifier.width(6.dp)); Text("日志") }
+                OutlinedButton(enabled = !state.busy && !locked, shape = RoundedCornerShape(6.dp), onClick = { dispatch(AppIntent.ImportProfile) }) { ToolIcon("import"); Spacer(Modifier.width(6.dp)); Text("导入") }
+                OutlinedButton(shape = RoundedCornerShape(6.dp), enabled = profile != null && !state.busy, onClick = { dispatch(AppIntent.RequestExport) }) { ToolIcon("export"); Spacer(Modifier.width(6.dp)); Text("导出") }
+                OutlinedButton(shape = RoundedCornerShape(6.dp), onClick = onLogs) { ToolIcon("logs"); Spacer(Modifier.width(6.dp)); Text("日志") }
             }
         }
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -72,7 +65,7 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
                                 Text(if (tab == MarketTab.Domestic) "国内市场" else "Google Play",
                                     color = if (state.tab == tab) MaterialTheme.colorScheme.primary else SecondaryText,
                                     fontWeight = if (state.tab == tab) FontWeight.Bold else FontWeight.Normal)
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(4.dp))
                                 Box(Modifier.width(80.dp).height(3.dp).background(if (state.tab == tab) MaterialTheme.colorScheme.primary else Color.Transparent))
                             }
                         }
@@ -98,18 +91,16 @@ internal fun DesktopHome(state: AppState, dispatch: (AppIntent) -> Unit, onLogs:
                         if (state.tab == MarketTab.Domestic) TencentCard()
                     }
                     VerticalDivider(color = BorderColor)
-                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(if (state.tab == MarketTab.Domestic) domesticScroll else playScroll).padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(if (state.tab == MarketTab.Domestic) domesticScroll else playScroll).padding(horizontal = 22.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         PublishPanel(state, profile, dispatch)
                     }
                 }
             }
         }
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("删除应用配置？") },
-        text = { Text("${profile?.packageName.orEmpty()}\n该应用的市场凭证也会删除。") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; dispatch(AppIntent.DeleteSelectedProfile) }) { Text("删除") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } })
+    if (menu) ProfilePickerDialog(state, dispatch, onClose = { menu = false })
+
 }
 
 @Composable
@@ -172,9 +163,9 @@ private fun MarketCard(market: Market, profile: AppProfile, state: AppState, dis
                     }
                     Text(formatMarketTime(status.updatedAt), color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                     status.warning?.let { Text(it, color = Color(0xFFD97706), style = MaterialTheme.typography.bodySmall) }
-                    status.notes?.let { Text("更新说明：$it", maxLines = 2, color = SecondaryText,
+                    status.notes?.takeIf { it.isNotBlank() }?.let { Text("更新说明：$it", maxLines = 2, color = SecondaryText,
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { onDetail(it) }) }
-                    status.opinion?.let { Text("审核意见：$it", maxLines = 2, color = MaterialTheme.colorScheme.error,
+                    status.opinion?.takeIf { it.isNotBlank() }?.let { Text("审核意见：$it", maxLines = 2, color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { onDetail(it) }) }
                 }
             }
