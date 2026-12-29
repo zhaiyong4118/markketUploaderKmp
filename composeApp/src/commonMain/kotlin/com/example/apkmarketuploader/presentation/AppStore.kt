@@ -1,5 +1,6 @@
 package com.example.apkmarketuploader.presentation
 
+import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -7,25 +8,85 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 
 sealed interface AppEffect {
+    data class Notice(val message: String) : AppEffect
     data class ProfileCreated(val packageName: String) : AppEffect
 }
 
 /** Single UI consumer. Channel buffers one-shot effects until the view receives them. */
-class AppStore {
+class AppStore(private val repository: ProfileRepository, private val scope: CoroutineScope, private val desktop: DesktopServices) {
+    private val intents = Channel<AppIntent>(Channel.UNLIMITED)
     private val mutableState = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = mutableState.asStateFlow()
     private val effectChannel = Channel<AppEffect>(Channel.UNLIMITED)
     val effects = effectChannel.receiveAsFlow()
 
+    private val worker = scope.launch {
+        try {
+            val saved = repository.load()
+            mutableState.value = reduce(mutableState.value, AppIntent.Restore(saved.profiles, saved.selectedPackage))
+        } catch (cancelled: CancellationException) { throw cancelled
+        } catch (_: Exception) {
+            mutableState.value = reduce(mutableState.value, AppIntent.PersistenceFailed("配置读取失败，请检查应用数据目录；未覆盖原文件"))
+            mutableState.value = mutableState.value.copy(busy = true)
+            for (intent in intents) if (intent == AppIntent.DismissError) mutableState.value = reduce(mutableState.value, intent)
+            return@launch
+        }
+        for (intent in intents) process(intent)
+    }
+
     // Called on the UI dispatcher; asynchronous services must dispatch results there too.
-    fun dispatch(intent: AppIntent) {
+    fun dispatch(intent: AppIntent) { intents.trySend(intent) }
+
+    private suspend fun process(intent: AppIntent) {
+        try {
+            when (intent) {
+                AppIntent.ImportProfile -> {
+                    desktop.chooseImport()?.let { process(AppIntent.ProfileImported(ProfileTransfer.decode(it))) }
+                    return
+                }
+                AppIntent.ImportCredentialFile -> {
+                    val editor = mutableState.value.credentialEditor ?: return
+                    desktop.chooseCredentialFile(editor.market)?.let { text ->
+                        process(AppIntent.EditCredential(if (editor.market == Market.GooglePlay) "serviceAccountJson" else "publicKey", text))
+                    }
+                    return
+                }
+                AppIntent.SaveCredentials -> {
+                    val editor = mutableState.value.credentialEditor ?: return
+                    val cleaned = desktop.validateCredentials(editor.market, editor.fields)
+                    process(AppIntent.CredentialsValidated(cleaned))
+                    return
+                }
+                AppIntent.ExportProfile -> {
+                    val profile = mutableState.value.profiles.firstOrNull { it.packageName == mutableState.value.selectedPackage } ?: return
+                    if (desktop.export(profile)) effectChannel.trySend(AppEffect.Notice("配置已导出"))
+                }
+                else -> Unit
+            }
+        } catch (cancelled: CancellationException) { throw cancelled
+        } catch (error: Exception) {
+            mutableState.value = mutableState.value.copy(error = when (intent) {
+                AppIntent.SaveCredentials -> error.message ?: "凭证校验失败"
+                AppIntent.ImportProfile -> "导入失败：请检查 JSON 配置格式和文件权限"
+                else -> "文件操作失败，请检查文件与目录权限"
+            })
+            return
+        }
         val previous = mutableState.value
         val next = reduce(previous, intent)
+        if (next.profiles != previous.profiles || next.selectedPackage != previous.selectedPackage) {
+            try { repository.save(next.profiles, next.selectedPackage) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                mutableState.value = previous.copy(error = "配置保存失败，请检查应用数据目录")
+                return
+            }
+        }
         mutableState.value = next
         if (next.profiles.size > previous.profiles.size) {
             effectChannel.trySend(AppEffect.ProfileCreated(next.selectedPackage.orEmpty()))
         }
     }
 
-    fun close() { effectChannel.close() }
+    fun close() { worker.cancel(); intents.close(); effectChannel.close() }
 }

@@ -8,7 +8,9 @@ fun main() = application {
         onCloseRequest = ::exitApplication,
         title = "apk_market_uploader",
     ) {
-        App()
+        val repository = androidx.compose.runtime.remember { FileProfileRepository() }
+        val desktop = androidx.compose.runtime.remember { JvmDesktopServices() }
+        App(repository, desktop)
     }
 }
 

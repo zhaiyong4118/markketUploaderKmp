@@ -1,6 +1,10 @@
 package com.example.apkmarketuploader
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -8,14 +12,16 @@ import androidx.compose.ui.unit.dp
 import com.example.apkmarketuploader.presentation.*
 
 @Composable
-fun App() {
-    val store = remember { AppStore() }
+fun App(repository: ProfileRepository, desktop: DesktopServices) {
+    val scope = rememberCoroutineScope()
+    val store = remember(repository) { AppStore(repository, scope, desktop) }
     val state by store.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     DisposableEffect(store) { onDispose { store.close() } }
     LaunchedEffect(store) {
         store.effects.collect { effect ->
             when (effect) {
+                is AppEffect.Notice -> snackbar.showSnackbar(effect.message)
                 is AppEffect.ProfileCreated -> snackbar.showSnackbar("已新增配置：${effect.packageName}")
             }
         }
@@ -31,7 +37,7 @@ fun App() {
 @Composable
 private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("APK 发布台", style = MaterialTheme.typography.headlineMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MarketTab.entries.forEach { tab ->
@@ -40,14 +46,39 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
                         label = { Text(if (tab == MarketTab.Domestic) "国内市场" else "Google Play") })
                 }
             }
+            if (state.busy) LinearProgressIndicator()
             if (state.profiles.isEmpty()) Text("还没有应用配置")
             state.profiles.forEach { profile ->
                 FilterChip(selected = profile.packageName == state.selectedPackage,
                     onClick = { dispatch(AppIntent.SelectProfile(profile.packageName)) },
                     label = { Text("${profile.displayName.ifBlank { profile.packageName }} · ${profile.packageName}") })
             }
-            Button(onClick = { dispatch(AppIntent.OpenProfileEditor) }) { Text("新增配置") }
-            Text("配置持久化与市场发布功能正在移植。", style = MaterialTheme.typography.bodySmall)
+            Button(enabled = !state.busy, onClick = { dispatch(AppIntent.OpenProfileEditor) }) { Text("新增配置") }
+            if (state.selectedPackage != null) {
+                var confirmDelete by remember { mutableStateOf(false) }
+                TextButton(onClick = { confirmDelete = true }) { Text("删除当前配置") }
+                if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
+                    title = { Text("删除应用配置？") }, text = { Text(state.selectedPackage.orEmpty()) },
+                    confirmButton = { TextButton(onClick = {
+                        dispatch(AppIntent.DeleteSelectedProfile); confirmDelete = false
+                    }) { Text("删除") } }, dismissButton = {
+                        TextButton(onClick = { confirmDelete = false }) { Text("取消") }
+                    })
+            }
+            Row {
+                TextButton(enabled = !state.busy, onClick = { dispatch(AppIntent.ImportProfile) }) { Text("导入配置") }
+                TextButton(enabled = !state.busy && state.selectedPackage != null,
+                    onClick = { dispatch(AppIntent.RequestExport) }) { Text("导出配置") }
+            }
+            state.profiles.firstOrNull { it.packageName == state.selectedPackage }?.let { profile ->
+                Text("${Market.entries.count { it.configured(profile.markets[it].orEmpty()) }} / 6 个市场已配置")
+                Market.entries.filter { (it == Market.GooglePlay) == (state.tab == MarketTab.GooglePlay) }.forEach { market ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("${market.title} · ${market.status(profile.markets[market].orEmpty())}")
+                        TextButton(onClick = { dispatch(AppIntent.OpenCredentials(market)) }) { Text("配置") }
+                    }
+                }
+            }
         }
     }
     state.profileEditor?.let { editor -> AlertDialog(onDismissRequest = { dispatch(AppIntent.CloseProfileEditor) }, title = { Text("新增应用配置") },
@@ -58,6 +89,33 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
             dispatch(AppIntent.SaveProfileEditor)
         }) { Text("保存") } }, dismissButton = { TextButton(onClick = { dispatch(AppIntent.CloseProfileEditor) }) { Text("取消") } })
     }
+    if (state.confirmExport) AlertDialog(onDismissRequest = { dispatch(AppIntent.CancelExport) },
+        title = { Text("导出包含明文凭证") }, text = { Text("请妥善保管导出的 JSON 文件，避免公开分享。") },
+        confirmButton = { TextButton(onClick = { dispatch(AppIntent.ExportProfile) }) { Text("继续导出") } },
+        dismissButton = { TextButton(onClick = { dispatch(AppIntent.CancelExport) }) { Text("取消") } })
+    state.pendingImport?.let { profile -> AlertDialog(onDismissRequest = { dispatch(AppIntent.CancelImport) },
+        title = { Text("覆盖已有配置？") }, text = { Text(profile.packageName) },
+        confirmButton = { TextButton(onClick = { dispatch(AppIntent.ConfirmImport) }) { Text("覆盖") } },
+        dismissButton = { TextButton(onClick = { dispatch(AppIntent.CancelImport) }) { Text("取消") } }) }
+    state.credentialEditor?.let { editor -> AlertDialog(onDismissRequest = { dispatch(AppIntent.CloseCredentials) },
+        title = { Text("${editor.market.title}凭证") },
+        text = { Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            editor.market.fields.forEach { field ->
+                OutlinedTextField(value = editor.fields[field.key].orEmpty(),
+                    onValueChange = { dispatch(AppIntent.EditCredential(field.key, it)) },
+                    label = { Text(field.label) }, modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = if (field.secret && field.key !in editor.visible) PasswordVisualTransformation() else VisualTransformation.None,
+                    trailingIcon = if (field.secret) ({ TextButton(onClick = { dispatch(AppIntent.ToggleCredentialVisibility(field.key)) }) {
+                        Text(if (field.key in editor.visible) "隐藏" else "显示") } }) else null)
+            }
+            if (editor.market == Market.Xiaomi || editor.market == Market.GooglePlay)
+                TextButton(onClick = { dispatch(AppIntent.ImportCredentialFile) }) {
+                    Text(if (editor.market == Market.GooglePlay) "导入服务账号 JSON" else "导入公钥 / 证书") }
+            Text("全部留空保存可清除该市场凭证。")
+        } },
+        confirmButton = { TextButton(onClick = { dispatch(AppIntent.SaveCredentials) }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = { dispatch(AppIntent.CloseCredentials) }) { Text("取消") } }) }
     state.error?.let { error -> AlertDialog(onDismissRequest = { dispatch(AppIntent.DismissError) },
         title = { Text("提示") }, text = { Text(error) }, confirmButton = {
             TextButton(onClick = { dispatch(AppIntent.DismissError) }) { Text("确定") }

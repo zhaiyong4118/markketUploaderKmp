@@ -24,6 +24,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -31,6 +32,7 @@ kotlin {
         }
 
         jvmMain.dependencies {
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
             implementation("org.jetbrains.compose.desktop:desktop-jvm-$desktopRuntimeArtifact:${libs.versions.compose.multiplatform.get()}")
         }
     }

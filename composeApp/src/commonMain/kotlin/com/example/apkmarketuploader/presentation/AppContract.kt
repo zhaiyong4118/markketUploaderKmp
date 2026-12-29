@@ -6,15 +6,36 @@ data class AppState(
     val profiles: List<AppProfile> = emptyList(),
     val selectedPackage: String? = null,
     val error: String? = null,
+    val credentialEditor: CredentialEditor? = null,
+    val pendingImport: AppProfile? = null,
+    val confirmExport: Boolean = false,
+    val busy: Boolean = true,
     val profileEditor: ProfileEditor? = null,
 )
 
 data class ProfileEditor(val packageName: String = "", val displayName: String = "")
 
 enum class MarketTab { Domestic, GooglePlay }
-data class AppProfile(val packageName: String, val displayName: String = "")
+data class AppProfile(val packageName: String, val displayName: String = "", val markets: Map<Market, Map<String, String>> = emptyMap())
 
 sealed interface AppIntent {
+    data class OpenCredentials(val market: Market) : AppIntent
+    data class EditCredential(val key: String, val value: String) : AppIntent
+    data class ToggleCredentialVisibility(val key: String) : AppIntent
+    data object CloseCredentials : AppIntent
+    data object SaveCredentials : AppIntent
+    data class CredentialsValidated(val fields: Map<String, String>) : AppIntent
+    data object ImportProfile : AppIntent
+    data class ProfileImported(val profile: AppProfile) : AppIntent
+    data object ConfirmImport : AppIntent
+    data object CancelImport : AppIntent
+    data object RequestExport : AppIntent
+    data object ExportProfile : AppIntent
+    data object CancelExport : AppIntent
+    data object ImportCredentialFile : AppIntent
+    data class Restore(val profiles: List<AppProfile>, val selectedPackage: String?) : AppIntent
+    data class PersistenceFailed(val message: String) : AppIntent
+    data object DeleteSelectedProfile : AppIntent
     data class SelectTab(val tab: MarketTab) : AppIntent
     data class AddProfile(val packageName: String, val displayName: String) : AppIntent
     data class SelectProfile(val packageName: String) : AppIntent
@@ -28,6 +49,38 @@ sealed interface AppIntent {
 
 /** Pure reducer: state transitions have no file or network side effects. */
 fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
+    is AppIntent.OpenCredentials -> state.copy(credentialEditor = CredentialEditor(intent.market,
+        state.profiles.firstOrNull { it.packageName == state.selectedPackage }?.markets?.get(intent.market).orEmpty()))
+    is AppIntent.EditCredential -> state.copy(credentialEditor = state.credentialEditor?.let {
+        it.copy(fields = it.fields + (intent.key to intent.value)) })
+    is AppIntent.ToggleCredentialVisibility -> state.copy(credentialEditor = state.credentialEditor?.let {
+        it.copy(visible = if (intent.key in it.visible) it.visible - intent.key else it.visible + intent.key) })
+    AppIntent.CloseCredentials -> state.copy(credentialEditor = null)
+    is AppIntent.CredentialsValidated -> state.credentialEditor?.let { editor ->
+        state.copy(profiles = state.profiles.map { profile ->
+            if (profile.packageName != state.selectedPackage) profile else profile.copy(markets =
+                if (intent.fields.isEmpty()) profile.markets - editor.market
+                else profile.markets + (editor.market to intent.fields))
+        }, credentialEditor = null)
+    } ?: state
+    is AppIntent.ProfileImported -> if (state.profiles.any { it.packageName == intent.profile.packageName })
+        state.copy(pendingImport = intent.profile) else state.copy(profiles = state.profiles + intent.profile,
+            selectedPackage = intent.profile.packageName)
+    AppIntent.ConfirmImport -> state.pendingImport?.let { profile -> state.copy(
+        profiles = state.profiles.filterNot { it.packageName == profile.packageName } + profile,
+        selectedPackage = profile.packageName, pendingImport = null) } ?: state
+    AppIntent.CancelImport -> state.copy(pendingImport = null)
+    AppIntent.RequestExport -> state.copy(confirmExport = state.selectedPackage != null)
+    AppIntent.CancelExport, AppIntent.ExportProfile -> state.copy(confirmExport = false)
+    AppIntent.ImportProfile, AppIntent.SaveCredentials, AppIntent.ImportCredentialFile -> state
+    is AppIntent.Restore -> state.copy(profiles = intent.profiles,
+        selectedPackage = intent.selectedPackage?.takeIf { name -> intent.profiles.any { it.packageName == name } }
+            ?: intent.profiles.firstOrNull()?.packageName, busy = false)
+    is AppIntent.PersistenceFailed -> state.copy(error = intent.message, busy = false)
+    AppIntent.DeleteSelectedProfile -> {
+        val remaining = state.profiles.filterNot { it.packageName == state.selectedPackage }
+        state.copy(profiles = remaining, selectedPackage = remaining.firstOrNull()?.packageName)
+    }
     is AppIntent.SelectTab -> state.copy(tab = intent.tab)
     is AppIntent.SelectProfile -> if (state.profiles.any { it.packageName == intent.packageName })
         state.copy(selectedPackage = intent.packageName) else state
