@@ -10,7 +10,8 @@ fun main() = application {
     ) {
         val repository = androidx.compose.runtime.remember { FileProfileRepository() }
         val desktop = androidx.compose.runtime.remember { JvmDesktopServices() }
-        App(repository, desktop)
+        val queries = androidx.compose.runtime.remember { JvmMarketQueries() }
+        App(repository, desktop, queries)
     }
 }
 

@@ -15,9 +15,9 @@ import androidx.compose.ui.unit.dp
 import com.example.apkmarketuploader.presentation.*
 
 @Composable
-fun App(repository: ProfileRepository, desktop: DesktopServices) {
+fun App(repository: ProfileRepository, desktop: DesktopServices, queries: MarketQueries) {
     val scope = rememberCoroutineScope()
-    val store = remember(repository) { AppStore(repository, scope, desktop) }
+    val store = remember(repository) { AppStore(repository, scope, desktop, queries) }
     val state by store.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     DisposableEffect(store) { onDispose { store.close() } }
@@ -39,6 +39,7 @@ fun App(repository: ProfileRepository, desktop: DesktopServices) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
+    val uriHandler = LocalUriHandler.current
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("APK 发布台", style = MaterialTheme.typography.headlineMedium)
@@ -99,6 +100,17 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text("${market.title} · ${market.status(profile.markets[market].orEmpty())}")
                         TextButton(onClick = { dispatch(AppIntent.OpenCredentials(market)) }) { Text("配置") }
+                        TextButton(onClick = { runCatching { uriHandler.openUri(market.consoleUrl) } }) { Text("后台") }
+                        if (market == Market.Huawei) TextButton(onClick = { dispatch(AppIntent.RefreshMarket(market)) },
+                            enabled = market.configured(profile.markets[market].orEmpty()) && state.statuses[market]?.loading != true) { Text("刷新") }
+                    }
+                    state.statuses[market]?.let { status ->
+                        if (status.loading) LinearProgressIndicator() else {
+                            Text(status.error ?: "${status.versionName ?: "未知版本"} (${status.versionCode ?: "未知"}) · ${status.status}")
+                            if (status.error == null) Text(status.updatedAt ?: "更新时间未知")
+                            status.notes?.let { Text("更新说明：$it") }
+                            status.opinion?.let { Text("审核意见：$it") }
+                        }
                     }
                 }
             }
@@ -120,7 +132,6 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
         title = { Text("覆盖已有配置？") }, text = { Text(profile.packageName) },
         confirmButton = { TextButton(onClick = { dispatch(AppIntent.ConfirmImport) }) { Text("覆盖") } },
         dismissButton = { TextButton(onClick = { dispatch(AppIntent.CancelImport) }) { Text("取消") } }) }
-    val uriHandler = LocalUriHandler.current
     state.credentialEditor?.let { editor -> AlertDialog(onDismissRequest = { dispatch(AppIntent.CloseCredentials) },
         title = { Text("${editor.market.title}凭证") },
         text = { Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()),

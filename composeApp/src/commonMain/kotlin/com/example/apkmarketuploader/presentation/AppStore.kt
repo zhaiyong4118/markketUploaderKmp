@@ -13,7 +13,9 @@ sealed interface AppEffect {
 }
 
 /** Single UI consumer. Channel buffers one-shot effects until the view receives them. */
-class AppStore(private val repository: ProfileRepository, private val scope: CoroutineScope, private val desktop: DesktopServices) {
+class AppStore(private val repository: ProfileRepository, private val scope: CoroutineScope, private val desktop: DesktopServices, private val queries: MarketQueries) {
+    private var generation = 0L
+    private val refreshTimes = mutableMapOf<Market, kotlin.time.TimeMark>()
     private val intents = Channel<AppIntent>(Channel.UNLIMITED)
     private val mutableState = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = mutableState.asStateFlow()
@@ -40,6 +42,27 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
     private suspend fun process(intent: AppIntent) {
         try {
             when (intent) {
+                is AppIntent.RefreshMarket -> {
+                    val profile = mutableState.value.profiles.firstOrNull { it.packageName == mutableState.value.selectedPackage } ?: return
+                    if (!intent.market.configured(profile.markets[intent.market].orEmpty())) return
+                    if (!intent.force && refreshTimes[intent.market]?.elapsedNow()?.inWholeSeconds?.let { it < 5 } == true) {
+                        effectChannel.trySend(AppEffect.Notice("刷新过于频繁，请 5 秒后再试")); return
+                    }
+                    refreshTimes[intent.market] = kotlin.time.TimeSource.Monotonic.markNow()
+                    val requestGeneration = generation
+                    mutableState.value = reduce(mutableState.value, AppIntent.MarketLoading(intent.market))
+                    scope.launch {
+                        val result = try { queries.query(intent.market, profile) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { MarketStatus(error = "网络请求失败，请检查网络、代理或凭证") }
+                        dispatch(AppIntent.QueryFinished(intent.market, profile, requestGeneration, result))
+                    }
+                    return
+                }
+                is AppIntent.QueryFinished -> {
+                    val current = mutableState.value.profiles.firstOrNull { it.packageName == mutableState.value.selectedPackage }
+                    if (intent.generation != generation || current != intent.profile) return
+                }
                 is AppIntent.DropPackage -> {
                     val extension = if (intent.aab) ".aab" else ".apk"
                     val path = intent.paths.firstOrNull { it.endsWith(extension, true) }
@@ -94,11 +117,19 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
                 return
             }
         }
-        mutableState.value = next
+        val contextChanged = next.profiles != previous.profiles || next.selectedPackage != previous.selectedPackage
+        if (contextChanged) {
+            generation++
+            refreshTimes.clear()
+        }
+        mutableState.value = if (contextChanged) next.copy(statuses = emptyMap()) else next
+        if (contextChanged && next.selectedPackage != null) {
+            dispatch(AppIntent.RefreshMarket(Market.Huawei, force = true))
+        }
         if (next.profiles.size > previous.profiles.size) {
             effectChannel.trySend(AppEffect.ProfileCreated(next.selectedPackage.orEmpty()))
         }
     }
 
-    fun close() { worker.cancel(); intents.close(); effectChannel.close() }
+    fun close() { worker.cancel(); queries.close(); intents.close(); effectChannel.close() }
 }

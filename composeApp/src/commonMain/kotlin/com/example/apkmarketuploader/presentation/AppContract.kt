@@ -6,6 +6,7 @@ data class AppState(
     val profiles: List<AppProfile> = emptyList(),
     val selectedPackage: String? = null,
     val error: String? = null,
+    val statuses: Map<Market, MarketStatus> = emptyMap(),
     val apk: PackageInfo? = null,
     val aab: PackageInfo? = null,
     val credentialEditor: CredentialEditor? = null,
@@ -21,6 +22,9 @@ enum class MarketTab { Domestic, GooglePlay }
 data class AppProfile(val packageName: String, val displayName: String = "", val markets: Map<Market, Map<String, String>> = emptyMap())
 
 sealed interface AppIntent {
+    data class RefreshMarket(val market: Market, val force: Boolean = false) : AppIntent
+    data class QueryFinished(val market: Market, val profile: AppProfile, val generation: Long, val result: MarketStatus) : AppIntent
+    data class MarketLoading(val market: Market) : AppIntent
     data class DropPackage(val paths: List<String>, val aab: Boolean) : AppIntent
     data class ChoosePackage(val aab: Boolean) : AppIntent
     data class PackageSelected(val aab: Boolean, val info: PackageInfo?) : AppIntent
@@ -54,6 +58,9 @@ sealed interface AppIntent {
 
 /** Pure reducer: state transitions have no file or network side effects. */
 fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
+    is AppIntent.QueryFinished -> state.copy(statuses = state.statuses + (intent.market to intent.result))
+    is AppIntent.MarketLoading -> state.copy(statuses = state.statuses + (intent.market to MarketStatus(loading = true)))
+    is AppIntent.RefreshMarket -> state
     is AppIntent.DropPackage, is AppIntent.ChoosePackage -> state
     is AppIntent.PackageSelected -> if (intent.aab) state.copy(aab = intent.info) else state.copy(apk = intent.info)
     is AppIntent.OpenCredentials -> state.copy(credentialEditor = CredentialEditor(intent.market,
