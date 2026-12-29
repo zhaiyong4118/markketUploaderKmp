@@ -30,7 +30,7 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
             if (info == null) {
                 Text("↑", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                 Text(if (isAab) "拖拽 AAB 文件到这里" else "拖拽 APK 文件到这里", fontWeight = FontWeight.Bold)
-                Text(if (isAab) "仅支持 .aab 文件" else "仅支持 .apk 文件 · Google Play 请使用 AAB", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                Text(if (isAab) "仅支持 .aab 文件" else "仅支持 .apk 文件", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(enabled = !running, onClick = { dispatch(AppIntent.ChoosePackage(isAab)) }) { Text("选择文件") }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -91,20 +91,22 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
             }
 
         }
-        Surface(color = Color.White, shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, BorderColor)) {
-            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SelectionItem(state.uploadMode == UploadMode.UploadAndSubmit, !running, Role.RadioButton,
-                        onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) }) { Text("上传并提交审核", style = MaterialTheme.typography.labelLarge) }
-                    SelectionItem(state.uploadMode == UploadMode.UploadOnly, !running, Role.RadioButton,
-                        onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) }) { Text("仅上传不提审", style = MaterialTheme.typography.labelLarge) }
-                }
-                Button(enabled = !running && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
-                    onClick = { dispatch(AppIntent.PublishDomestic) }, modifier = Modifier.height(38.dp), shape = RoundedCornerShape(6.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp)) {
-                    Text(if (running) "发布进行中…" else "开始发布")
-                }
+
+        Spacer(Modifier.height(48.dp))
+        HorizontalDivider(Modifier.fillMaxWidth())
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SelectionItem(state.uploadMode == UploadMode.UploadAndSubmit, !running, Role.RadioButton,
+                    onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) }) { Text("上传并提交审核", style = MaterialTheme.typography.labelLarge) }
+                SelectionItem(state.uploadMode == UploadMode.UploadOnly, !running, Role.RadioButton,
+                    onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) }) { Text("仅上传不提审", style = MaterialTheme.typography.labelLarge) }
+            }
+            Button(enabled = !running && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
+                onClick = { dispatch(AppIntent.PublishDomestic) }, modifier = Modifier.height(38.dp), shape = RoundedCornerShape(6.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp)) {
+                Text(if (running) "发布进行中…" else "开始发布")
             }
         }
         state.tasks.forEach { (market, task) ->
