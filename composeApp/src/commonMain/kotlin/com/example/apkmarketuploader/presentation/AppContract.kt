@@ -6,6 +6,7 @@ data class AppState(
     val profiles: List<AppProfile> = emptyList(),
     val selectedPackage: String? = null,
     val error: String? = null,
+    val play: PlayState = PlayState(),
     val uploadMode: UploadMode = UploadMode.UploadAndSubmit,
     val selectedMarkets: Set<Market> = emptySet(),
     val domesticNotes: Map<String, String> = emptyMap(),
@@ -28,6 +29,16 @@ enum class MarketTab { Domestic, GooglePlay }
 data class AppProfile(val packageName: String, val displayName: String = "", val markets: Map<Market, Map<String, String>> = emptyMap())
 
 sealed interface AppIntent {
+    data class PlayRefresh(val force: Boolean = false) : AppIntent
+    data class PlayQueryFinished(val profile: AppProfile, val generation: Long, val releases: List<PlayRelease>, val error: String?) : AppIntent
+    data class PlaySetUploadOnly(val value: Boolean) : AppIntent
+    data object PlayRequestPublish : AppIntent
+    data object PlayCancelPublish : AppIntent
+    data object PlayConfirmPublish : AppIntent
+    data class PlayPublishFinished(val result: PlayResult) : AppIntent
+    data object PlayRequestUnlock : AppIntent
+    data object PlayConfirmUnlock : AppIntent
+    data object PlayCancelUnlock : AppIntent
     data object PublishDomestic : AppIntent
     data class PublishTaskChanged(val market: Market, val task: UploadTask) : AppIntent
     data class PublishDomesticFinished(val error: String? = null) : AppIntent
@@ -73,6 +84,17 @@ sealed interface AppIntent {
 
 /** Pure reducer: state transitions have no file or network side effects. */
 fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
+    is AppIntent.PlayRefresh -> state.copy(play = state.play.copy(loading = true))
+    is AppIntent.PlayQueryFinished -> state.copy(play = state.play.copy(loading = false, releases = intent.releases, message = intent.error ?: state.play.message))
+    is AppIntent.PlaySetUploadOnly -> state.copy(play = state.play.copy(uploadOnly = intent.value))
+    AppIntent.PlayRequestPublish -> state.copy(play = state.play.copy(confirmPublish = true))
+    AppIntent.PlayCancelPublish -> state.copy(play = state.play.copy(confirmPublish = false))
+    AppIntent.PlayConfirmPublish -> state.copy(play = state.play.copy(publishing = true, confirmPublish = false, message = "正在上传与提交…"))
+    is AppIntent.PlayPublishFinished -> state.copy(play = state.play.copy(publishing = false, message = intent.result.message,
+        retryLocked = state.play.retryLocked || intent.result.uncertain))
+    AppIntent.PlayRequestUnlock -> state.copy(play = state.play.copy(confirmUnlock = true))
+    AppIntent.PlayCancelUnlock -> state.copy(play = state.play.copy(confirmUnlock = false))
+    AppIntent.PlayConfirmUnlock -> state.copy(play = state.play.copy(retryLocked = false, confirmUnlock = false))
     AppIntent.PublishDomestic -> state.copy(publishing = true, tasks = emptyMap())
     is AppIntent.PublishTaskChanged -> state.copy(tasks = state.tasks + (intent.market to intent.task))
     is AppIntent.PublishDomesticFinished -> state.copy(publishing = false, error = intent.error ?: state.error)

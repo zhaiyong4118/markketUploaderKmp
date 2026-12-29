@@ -12,7 +12,8 @@ fun main() = application {
         val desktop = androidx.compose.runtime.remember { JvmDesktopServices() }
         val queries = androidx.compose.runtime.remember { JvmMarketQueries() }
         val publisher = androidx.compose.runtime.remember { JvmDomesticPublisher() }
-        App(repository, desktop, queries, publisher)
+        val googlePlay = androidx.compose.runtime.remember { JvmGooglePlay() }
+        App(repository, desktop, queries, publisher, googlePlay)
     }
 }
 

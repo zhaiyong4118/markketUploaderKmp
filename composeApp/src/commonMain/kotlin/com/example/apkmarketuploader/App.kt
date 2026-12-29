@@ -17,9 +17,9 @@ import androidx.compose.ui.unit.dp
 import com.example.apkmarketuploader.presentation.*
 
 @Composable
-fun App(repository: ProfileRepository, desktop: DesktopServices, queries: MarketQueries, publisher: DomesticPublisher) {
+fun App(repository: ProfileRepository, desktop: DesktopServices, queries: MarketQueries, publisher: DomesticPublisher, googlePlay: GooglePlay) {
     val scope = rememberCoroutineScope()
-    val store = remember(repository) { AppStore(repository, scope, desktop, queries, publisher) }
+    val store = remember(repository) { AppStore(repository, scope, desktop, queries, publisher, googlePlay) }
     val state by store.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     DisposableEffect(store) { onDispose { store.close() } }
@@ -103,6 +103,25 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
                     onValueChange = { dispatch(AppIntent.EditReleaseNotes(it, isAab)) },
                     label = { Text("更新说明（选填）") }, modifier = Modifier.fillMaxWidth(), minLines = 3,
                     enabled = !state.publishing)
+                if (isAab) {
+                    Text("正式版 production · 更新说明 zh-CN · 全量发布")
+                    Row {
+                        Checkbox(checked = state.play.uploadOnly, enabled = !state.play.publishing,
+                            onCheckedChange = { dispatch(AppIntent.PlaySetUploadOnly(it)) })
+                        Text("仅上传，保存正式版草稿")
+                    }
+                    TextButton(enabled = !state.play.loading && !state.play.publishing,
+                        onClick = { dispatch(AppIntent.PlayRefresh()) }) { Text("刷新 Google Play") }
+                    if (state.play.loading) LinearProgressIndicator()
+                    state.play.releases.forEach { release -> Text("${release.name.orEmpty()} · ${release.versionCodes.joinToString()} · ${release.status}") }
+                    state.play.message?.let { Text(it) }
+                    Button(enabled = !state.play.publishing && !state.play.retryLocked && info != null &&
+                        Market.GooglePlay.configured(profile.markets[Market.GooglePlay].orEmpty()),
+                        onClick = { dispatch(AppIntent.PlayRequestPublish) }) {
+                        Text(if (state.play.publishing) "发布进行中…" else if (state.play.uploadOnly) "保存草稿" else "提交正式版发布")
+                    }
+                    if (state.play.retryLocked) TextButton(onClick = { dispatch(AppIntent.PlayRequestUnlock) }) { Text("已在 Console 核实，解除重试锁") }
+                }
                 if (!isAab) {
                     Row {
                         FilterChip(selected = state.uploadMode == UploadMode.UploadAndSubmit,
@@ -166,6 +185,15 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
             dispatch(AppIntent.SaveProfileEditor)
         }) { Text("保存") } }, dismissButton = { TextButton(onClick = { dispatch(AppIntent.CloseProfileEditor) }) { Text("取消") } })
     }
+    if (state.play.confirmPublish) AlertDialog(onDismissRequest = { dispatch(AppIntent.PlayCancelPublish) },
+        title = { Text(if (state.play.uploadOnly) "确认保存正式版草稿" else "确认提交正式版全量发布") },
+        text = { Text("包名：${state.selectedPackage}\n文件：${state.aab?.fileName}\n轨道：production\n可能一并提交 Console 中的其他待审变更。操作期间请勿在其他客户端修改应用。") },
+        confirmButton = { TextButton(onClick = { dispatch(AppIntent.PlayConfirmPublish) }) { Text("确认") } },
+        dismissButton = { TextButton(onClick = { dispatch(AppIntent.PlayCancelPublish) }) { Text("取消") } })
+    if (state.play.confirmUnlock) AlertDialog(onDismissRequest = { dispatch(AppIntent.PlayCancelUnlock) },
+        title = { Text("确认已核实发布结果") }, text = { Text("请先在 Play Console 核实上次提交是否成功，确认可重试后再解除锁定。") },
+        confirmButton = { TextButton(onClick = { dispatch(AppIntent.PlayConfirmUnlock) }) { Text("已核实，解除锁定") } },
+        dismissButton = { TextButton(onClick = { dispatch(AppIntent.PlayCancelUnlock) }) { Text("取消") } })
     if (state.confirmExport) AlertDialog(onDismissRequest = { dispatch(AppIntent.CancelExport) },
         title = { Text("导出包含明文凭证") }, text = { Text("请妥善保管导出的 JSON 文件，避免公开分享。") },
         confirmButton = { TextButton(onClick = { dispatch(AppIntent.ExportProfile) }) { Text("继续导出") } },

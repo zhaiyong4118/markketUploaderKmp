@@ -13,7 +13,7 @@ sealed interface AppEffect {
 }
 
 /** Single UI consumer. Channel buffers one-shot effects until the view receives them. */
-class AppStore(private val repository: ProfileRepository, private val scope: CoroutineScope, private val desktop: DesktopServices, private val queries: MarketQueries, private val publisher: DomesticPublisher) {
+class AppStore(private val repository: ProfileRepository, private val scope: CoroutineScope, private val desktop: DesktopServices, private val queries: MarketQueries, private val publisher: DomesticPublisher, private val googlePlay: GooglePlay) {
     private var generation = 0L
     private val refreshTimes = mutableMapOf<Market, kotlin.time.TimeMark>()
     private val intents = Channel<AppIntent>(Channel.UNLIMITED)
@@ -22,12 +22,15 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
     private val effectChannel = Channel<AppEffect>(Channel.UNLIMITED)
     val effects = effectChannel.receiveAsFlow()
 
+    private var playJob: Job? = null
+    private var playRefreshTime: kotlin.time.TimeMark? = null
     private var publishJob: Job? = null
     private val worker = scope.launch {
         try {
             val saved = repository.load()
             mutableState.value = reduce(mutableState.value, AppIntent.Restore(saved.profiles, saved.selectedPackage))
             mutableState.value = reduce(mutableState.value, AppIntent.RestorePublishPreferences(saved.preferences))
+            dispatch(AppIntent.PlayRefresh(force = true))
             Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it, force = true)) }
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (_: Exception) {
@@ -43,16 +46,67 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
     fun dispatch(intent: AppIntent) { intents.trySend(intent) }
 
     private suspend fun process(intent: AppIntent) {
-        if (mutableState.value.publishing && (intent is AppIntent.SelectProfile || intent == AppIntent.DeleteSelectedProfile ||
+        val currentState = mutableState.value
+        val configMutation = intent is AppIntent.SelectProfile || intent == AppIntent.DeleteSelectedProfile ||
             intent == AppIntent.ImportProfile || intent == AppIntent.ConfirmImport || intent == AppIntent.SaveCredentials ||
-            intent == AppIntent.SaveProfileEditor || intent is AppIntent.AddProfile || intent is AppIntent.SetUploadMode ||
-            intent is AppIntent.ChoosePackage || intent is AppIntent.DropPackage || intent is AppIntent.PackageSelected ||
-            intent is AppIntent.EditReleaseNotes || intent is AppIntent.ProfileImported || intent is AppIntent.CredentialsValidated ||
-            intent is AppIntent.ToggleMarket || intent == AppIntent.SelectAllMarkets || intent == AppIntent.InvertMarkets)) {
-            effectChannel.trySend(AppEffect.Notice("发布期间不能修改配置或发布选项")); return
+            intent == AppIntent.SaveProfileEditor || intent is AppIntent.AddProfile || intent is AppIntent.ProfileImported || intent is AppIntent.CredentialsValidated
+        val domesticMutation = intent is AppIntent.SetUploadMode || intent is AppIntent.ToggleMarket ||
+            intent == AppIntent.SelectAllMarkets || intent == AppIntent.InvertMarkets ||
+            (intent is AppIntent.ChoosePackage && !intent.aab) || (intent is AppIntent.DropPackage && !intent.aab) ||
+            (intent is AppIntent.PackageSelected && !intent.aab) || (intent is AppIntent.EditReleaseNotes && !intent.google)
+        val playMutation = intent is AppIntent.PlaySetUploadOnly || intent == AppIntent.PlayRequestPublish ||
+            (intent is AppIntent.ChoosePackage && intent.aab) || (intent is AppIntent.DropPackage && intent.aab) ||
+            (intent is AppIntent.PackageSelected && intent.aab) || (intent is AppIntent.EditReleaseNotes && intent.google)
+        if (((currentState.publishing || currentState.play.publishing) && configMutation) ||
+            (currentState.publishing && domesticMutation) || (currentState.play.publishing && playMutation)) {
+            effectChannel.trySend(AppEffect.Notice("发布期间不能修改对应配置或选项")); return
         }
         try {
             when (intent) {
+                is AppIntent.PlayRefresh -> {
+                    val snapshot = mutableState.value
+                    if (snapshot.play.publishing || snapshot.play.loading) return
+                    val profile = snapshot.profiles.firstOrNull { it.packageName == snapshot.selectedPackage } ?: return
+                    if (!Market.GooglePlay.configured(profile.markets[Market.GooglePlay].orEmpty())) return
+                    if (!intent.force && playRefreshTime?.elapsedNow()?.inWholeSeconds?.let { it < 5 } == true) return
+                    playRefreshTime = kotlin.time.TimeSource.Monotonic.markNow()
+                    val requestGeneration = generation
+                    mutableState.value = reduce(snapshot, intent)
+                    scope.launch {
+                        var error: String? = null
+                        val releases = try { googlePlay.query(profile) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { error = "Google Play 查询失败，请检查服务账号、应用权限和网络"; emptyList() }
+                        dispatch(AppIntent.PlayQueryFinished(profile, requestGeneration, releases, error))
+                    }
+                    return
+                }
+                is AppIntent.PlayQueryFinished -> {
+                    val profile = mutableState.value.profiles.firstOrNull { it.packageName == mutableState.value.selectedPackage }
+                    if (intent.profile != profile || intent.generation != generation) return
+                }
+                AppIntent.PlayRequestPublish, AppIntent.PlayConfirmPublish -> {
+                    val snapshot = mutableState.value
+                    val profile = snapshot.profiles.firstOrNull { it.packageName == snapshot.selectedPackage } ?: return
+                    val aab = snapshot.aab ?: return
+                    if (snapshot.play.publishing || snapshot.play.retryLocked || !Market.GooglePlay.configured(profile.markets[Market.GooglePlay].orEmpty())) return
+                    if (intent == AppIntent.PlayRequestPublish) {
+                        mutableState.value = reduce(snapshot, intent); return
+                    }
+                    if (!snapshot.play.confirmPublish) return
+                    mutableState.value = reduce(snapshot, intent)
+                    playJob = scope.launch {
+                        val result = try { googlePlay.publish(profile, aab, snapshot.googleNotes[profile.packageName].orEmpty(), snapshot.play.uploadOnly) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { PlayResult("Google Play 发布失败，请在 Console 核实") }
+                        dispatch(AppIntent.PlayPublishFinished(result))
+                    }
+                    return
+                }
+                is AppIntent.PlayPublishFinished -> {
+                    mutableState.value = reduce(mutableState.value, intent)
+                    dispatch(AppIntent.PlayRefresh(force = true)); return
+                }
                 AppIntent.PublishDomestic -> {
                     val snapshot = mutableState.value
                     if (snapshot.publishing || snapshot.busy) return
@@ -76,7 +130,8 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
                 }
                 is AppIntent.PublishDomesticFinished -> {
                     mutableState.value = reduce(mutableState.value, intent)
-                    Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it, force = true)) }
+                    dispatch(AppIntent.PlayRefresh(force = true))
+            Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it, force = true)) }
                     return
                 }
                 is AppIntent.RefreshMarket -> {
@@ -166,9 +221,12 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
         if (contextChanged) {
             generation++
             refreshTimes.clear()
+            playRefreshTime = null
         }
-        mutableState.value = if (contextChanged) next.copy(statuses = emptyMap(), selectedMarkets = emptySet(), tasks = emptyMap()) else next
+        mutableState.value = if (contextChanged) next.copy(statuses = emptyMap(), selectedMarkets = emptySet(), tasks = emptyMap(),
+            play = if (next.selectedPackage != previous.selectedPackage) PlayState() else next.play.copy(loading = false, releases = emptyList())) else next
         if (contextChanged && next.selectedPackage != null) {
+            dispatch(AppIntent.PlayRefresh(force = true))
             Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it, force = true)) }
         }
         if (next.profiles.size > previous.profiles.size) {
@@ -176,5 +234,5 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
         }
     }
 
-    fun close() { publishJob?.cancel(); worker.cancel(); publisher.close(); queries.close(); intents.close(); effectChannel.close() }
+    fun close() { playJob?.cancel(); googlePlay.close(); publishJob?.cancel(); worker.cancel(); publisher.close(); queries.close(); intents.close(); effectChannel.close() }
 }

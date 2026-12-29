@@ -32,6 +32,7 @@ kotlin {
         }
 
         jvmMain.dependencies {
+            implementation("com.google.auth:google-auth-library-oauth2-http:1.59.0")
             implementation("io.ktor:ktor-client-core:3.6.3")
             implementation("io.ktor:ktor-client-cio:3.6.3")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")

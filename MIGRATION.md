@@ -78,3 +78,9 @@ AAB 图标新增 application:icon 编译引用 → resources.pb Package/Type/Ent
 用户确认发布表单增量编译通过。本轮补齐五市场上传/提审客户端、流式上传、统一 MD5/SHA256 准备、市场间并发与逐市场错误隔离、任务回调、finally 释放配置锁、结束自动刷新。小米仅上传从服务入口拒绝；华为安全检测 15 秒重试最多 9 次；荣耀绑定与资料局部更新；OPPO 读取并复制源实现字段；vivo 流水号提交。
 
 尚未线上请求。发布错误采用安全摘要；传输异常提示先核对后台，避免误认为服务器未处理。关闭应用中止请求无法撤回服务器已发生的操作。日志与线上联调属于后续阶段。
+
+## 阶段六 Google Play 接入
+
+用户确认国内发布代码编译通过。本轮使用官方 Google Java Auth 获取授权，Ktor 调用 Android Publisher v3；仅传递白名单身份/密钥字段，禁止导入授权地址与 universe 覆盖。查询与发布共用 edit 互斥锁；查询清理 edit，发布校验已有进行中/暂停发布，上传 AAB 使用服务端 versionCode，固定 production/zh-CN，草稿或 completed 全量状态；commit 指定 ERROR_IF_IN_REVIEW，不自动重试。commit 传输/超时/5xx 结果不明时锁定并要求 Console 核实后显式解除。
+
+独立 Google Play MVI 状态与确认弹窗，两页发布共享配置锁、文件和模式各自隔离。未运行真实查询或发布。本轮未编译；无需打包。Google Play HTTP 不输出凭证或原始认证异常。

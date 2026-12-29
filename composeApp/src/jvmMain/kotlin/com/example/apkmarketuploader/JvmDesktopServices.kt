@@ -89,7 +89,8 @@ class JvmDesktopServices : DesktopServices {
                 require(obj["type"]?.jsonPrimitive?.content == "service_account") { "请选择 service_account 类型的 JSON" }
                 require(!obj["client_email"]?.jsonPrimitive?.content.isNullOrBlank() &&
                     !obj["private_key"]?.jsonPrimitive?.content.isNullOrBlank()) { "服务账号缺少邮箱或私钥" }
-                require(obj["token_uri"]?.jsonPrimitive?.content == "https://oauth2.googleapis.com/token") { "服务账号授权地址不符合要求" }
+                require(obj["universe_domain"] == null || obj["universe_domain"]?.jsonPrimitive?.content == "googleapis.com") { "服务账号 universe_domain 不符合要求" }
+                require(obj["token_uri"] == null || obj["token_uri"]?.jsonPrimitive?.content == "https://oauth2.googleapis.com/token") { "服务账号授权地址不符合要求" }
             }
         }
         clean
