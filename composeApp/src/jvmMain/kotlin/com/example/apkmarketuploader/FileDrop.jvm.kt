@@ -1,5 +1,7 @@
 package com.example.apkmarketuploader
 
+import androidx.compose.runtime.*
+import androidx.compose.ui.composed
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.draganddrop.*
@@ -11,19 +13,31 @@ import java.io.File
 import org.jetbrains.skia.Image
 
 @OptIn(ExperimentalComposeUiApi::class)
-actual fun Modifier.packageDropTarget(onFiles: (List<String>) -> Unit): Modifier = dragAndDropTarget(
-    shouldStartDragAndDrop = { it.awtTransferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) },
-    target = object : DragAndDropTarget {
-        override fun onDrop(event: DragAndDropEvent): Boolean {
-            val files = runCatching {
-                (event.awtTransferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>)
-                    ?.filterIsInstance<File>()?.filter { it.isFile }?.map { it.absolutePath }.orEmpty()
-            }.getOrDefault(emptyList())
-            if (files.isEmpty()) return false
-            onFiles(files)
-            return true
+actual fun Modifier.packageDropTarget(onHover: (Boolean) -> Unit, onFiles: (List<String>) -> Unit): Modifier = composed {
+    val hoverCallback by rememberUpdatedState(onHover)
+    val filesCallback by rememberUpdatedState(onFiles)
+    // Keep target identity stable when the hover feedback recomposes its parent.
+    val target = remember {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) { hoverCallback(true) }
+            override fun onExited(event: DragAndDropEvent) { hoverCallback(false) }
+            override fun onEnded(event: DragAndDropEvent) { hoverCallback(false) }
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                hoverCallback(false)
+                val files = runCatching {
+                    (event.awtTransferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>)
+                        ?.filterIsInstance<File>()?.filter { it.isFile }?.map { it.absolutePath }.orEmpty()
+                }.getOrDefault(emptyList())
+                if (files.isEmpty()) return false
+                filesCallback(files)
+                return true
+            }
         }
-    })
+    }
+    dragAndDropTarget(
+        shouldStartDragAndDrop = { it.awtTransferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) },
+        target = target)
+}
 
 actual fun decodePackageIcon(bytes: ByteArray): ImageBitmap? = runCatching {
     Image.makeFromEncoded(bytes).toComposeImageBitmap()

@@ -23,16 +23,22 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
     Text(if (isAab) "发布 AAB" else "发布 APK", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     Text(if (isAab) "发布到 Google Play 正式版轨道" else "上传安装包，一次发布至多个应用市场", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
     }
-    val dropModifier = if (running) Modifier else Modifier.packageDropTarget { dispatch(AppIntent.DropPackage(it, isAab)) }
-    Surface(shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(1.dp, BorderColor)) {
+    var dropHovered by remember(isAab, running) { mutableStateOf(false) }
+    val dropModifier = if (running) Modifier else Modifier.packageDropTarget(onHover = { dropHovered = it }) {
+        dispatch(AppIntent.DropPackage(it, isAab))
+    }
+    Surface(shape = RoundedCornerShape(8.dp),
+        color = if (dropHovered) MaterialTheme.colorScheme.primaryContainer else Color.White,
+        border = BorderStroke(if (dropHovered) 2.dp else 1.dp, if (dropHovered) MaterialTheme.colorScheme.primary else BorderColor)) {
         Column(Modifier.fillMaxWidth().then(dropModifier).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (info == null) {
                 Text("↑", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                Text(if (isAab) "拖拽 AAB 文件到这里" else "拖拽 APK 文件到这里", fontWeight = FontWeight.Bold)
+                Text(if (dropHovered) "松开鼠标，读取文件" else if (isAab) "拖拽 AAB 文件到这里" else "拖拽 APK 文件到这里", fontWeight = FontWeight.Bold)
                 Text(if (isAab) "仅支持 .aab 文件" else "仅支持 .apk 文件", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(enabled = !running, onClick = { dispatch(AppIntent.ChoosePackage(isAab)) }) { Text("选择文件") }
             } else {
+                if (dropHovered) Text("松开鼠标，替换当前文件", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     val icon = remember(info.path, info.iconBytes) { info.iconBytes?.let(::decodePackageIcon) }
                     if (icon != null) Image(icon, contentDescription = "应用图标", modifier = Modifier.size(64.dp))

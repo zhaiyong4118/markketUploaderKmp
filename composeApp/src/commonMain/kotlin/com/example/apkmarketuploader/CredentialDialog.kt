@@ -26,6 +26,7 @@ internal fun CredentialDialog(editor: CredentialEditor, dispatch: (AppIntent) ->
     val formScroll = rememberScrollState()
     val stepsScroll = rememberScrollState()
     val pitfallsScroll = rememberScrollState()
+    var publicKeyHovered by remember(editor.market) { mutableStateOf(false) }
     val smallShape = RoundedCornerShape(6.dp)
     Dialog(onDismissRequest = { dispatch(AppIntent.CloseCredentials) },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -67,9 +68,12 @@ internal fun CredentialDialog(editor: CredentialEditor, dispatch: (AppIntent) ->
                                 Text(field.label + " *", style = MaterialTheme.typography.labelLarge)
                                 OutlinedTextField(value = editor.fields[field.key].orEmpty(),
                                     onValueChange = { dispatch(AppIntent.EditCredential(field.key, it)) },
-                                    modifier = Modifier.fillMaxWidth().then(if (field.key == "publicKey") Modifier.packageDropTarget {
+                                    modifier = Modifier.fillMaxWidth().then(if (field.key == "publicKey") Modifier.packageDropTarget(onHover = { publicKeyHovered = it }) {
                                         dispatch(AppIntent.DropCredentialFile(it))
                                     } else Modifier),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        unfocusedContainerColor = if (field.key == "publicKey" && publicKeyHovered) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                        unfocusedBorderColor = if (field.key == "publicKey" && publicKeyHovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                                     shape = smallShape, singleLine = !multiline, minLines = if (multiline) 3 else 1,
                                     maxLines = if (multiline) 5 else 1,
                                     textStyle = MaterialTheme.typography.bodySmall,
@@ -77,7 +81,7 @@ internal fun CredentialDialog(editor: CredentialEditor, dispatch: (AppIntent) ->
                                     trailingIcon = if (field.secret) ({ TextButton(onClick = { dispatch(AppIntent.ToggleCredentialVisibility(field.key)) }) {
                                         Text(if (field.key in editor.visible) "隐藏" else "显示", style = MaterialTheme.typography.labelSmall)
                                     } }) else null)
-                                hint?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
+                                hint?.let { Text(if (field.key == "publicKey" && publicKeyHovered) "松开鼠标，导入公钥文件" else it, color = if (field.key == "publicKey" && publicKeyHovered) MaterialTheme.colorScheme.primary else SecondaryText, style = MaterialTheme.typography.labelSmall) }
                             }
                         }
                         if (editor.market == Market.GooglePlay) {
