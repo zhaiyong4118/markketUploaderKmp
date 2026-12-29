@@ -1,0 +1,49 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.compose)
+}
+
+val desktopRuntimeArtifact = run {
+    val os = System.getProperty("os.name").lowercase()
+    val arch = System.getProperty("os.arch").lowercase()
+    val architecture = if (arch == "aarch64" || arch == "arm64") "arm64" else "x64"
+
+    when {
+        os.contains("mac") -> "macos-$architecture"
+        os.contains("win") -> "windows-$architecture"
+        else -> error("Desktop runtime is configured for macOS and Windows only (found: $os/$arch)")
+    }
+}
+
+kotlin {
+    jvm()
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.ui)
+        }
+
+        jvmMain.dependencies {
+            implementation("org.jetbrains.compose.desktop:desktop-jvm-$desktopRuntimeArtifact:${libs.versions.compose.multiplatform.get()}")
+        }
+    }
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.example.apkmarketuploader.MainKt"
+
+        nativeDistributions {
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi)
+            packageName = "apk_market_uploader"
+            packageVersion = "1.0.0"
+        }
+    }
+}
+
