@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.serialization.json.*
 import androidx.compose.ui.unit.dp
 import com.example.apkmarketuploader.presentation.*
@@ -40,6 +42,8 @@ fun App(repository: ProfileRepository, desktop: DesktopServices, queries: Market
 @Composable
 private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
     val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    var detail by remember { mutableStateOf<String?>(null) }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("APK 发布台", style = MaterialTheme.typography.headlineMedium)
@@ -95,27 +99,36 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
                     else if (it.packageName != profile.packageName) Text("文件包名与当前配置不一致，请核对", color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { dispatch(AppIntent.PackageSelected(isAab, null)) }) { Text("移除文件") }
                 }
+                if (state.tab == MarketTab.Domestic) TextButton(onClick = {
+                    Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it)) }
+                }) { Text("刷新全部市场") }
                 Text("${Market.entries.count { it.configured(profile.markets[it].orEmpty()) }} / 6 个市场已配置")
                 Market.entries.filter { (it == Market.GooglePlay) == (state.tab == MarketTab.GooglePlay) }.forEach { market ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text("${market.title} · ${market.status(profile.markets[market].orEmpty())}")
                         TextButton(onClick = { dispatch(AppIntent.OpenCredentials(market)) }) { Text("配置") }
                         TextButton(onClick = { runCatching { uriHandler.openUri(market.consoleUrl) } }) { Text("后台") }
-                        if (market == Market.Huawei) TextButton(onClick = { dispatch(AppIntent.RefreshMarket(market)) },
+                        if (market != Market.GooglePlay) TextButton(onClick = { dispatch(AppIntent.RefreshMarket(market)) },
                             enabled = market.configured(profile.markets[market].orEmpty()) && state.statuses[market]?.loading != true) { Text("刷新") }
                     }
                     state.statuses[market]?.let { status ->
                         if (status.loading) LinearProgressIndicator() else {
-                            Text(status.error ?: "${status.versionName ?: "未知版本"} (${status.versionCode ?: "未知"}) · ${status.status}")
-                            if (status.error == null) Text(status.updatedAt ?: "更新时间未知")
-                            status.notes?.let { Text("更新说明：$it") }
-                            status.opinion?.let { Text("审核意见：$it") }
+                            Text(status.error ?: "${if (market == Market.Xiaomi && status.warning != null) "线上版本：" else "当前版本："}${status.versionName ?: "未知版本"} (${status.versionCode ?: "未知"}) · ${status.status}")
+                            status.warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            if (status.error == null) Text(formatMarketTime(status.updatedAt))
+                            status.error?.let { error -> TextButton(onClick = { detail = error }) { Text("查看错误详情") } }
+                            status.notes?.let { text -> TextButton(onClick = { detail = text }) { Text("更新说明：$text", maxLines = 2) } }
+                            status.opinion?.let { text -> TextButton(onClick = { detail = text }) { Text("审核意见：$text", maxLines = 2) } }
                         }
                     }
                 }
             }
         }
     }
+    detail?.let { text -> AlertDialog(onDismissRequest = { detail = null }, title = { Text("详情") },
+        text = { Text(text, modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) },
+        confirmButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(text)) }) { Text("一键复制") } },
+        dismissButton = { TextButton(onClick = { detail = null }) { Text("关闭") } }) }
     state.profileEditor?.let { editor -> AlertDialog(onDismissRequest = { dispatch(AppIntent.CloseProfileEditor) }, title = { Text("新增应用配置") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(editor.packageName, { dispatch(AppIntent.EditPackageName(it)) }, label = { Text("包名") }, singleLine = true)

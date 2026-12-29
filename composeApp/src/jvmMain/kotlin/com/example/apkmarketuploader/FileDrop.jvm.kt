@@ -28,3 +28,13 @@ actual fun Modifier.packageDropTarget(onFiles: (List<String>) -> Unit): Modifier
 actual fun decodePackageIcon(bytes: ByteArray): ImageBitmap? = runCatching {
     Image.makeFromEncoded(bytes).toComposeImageBitmap()
 }.getOrNull()
+
+actual fun formatMarketTime(value: String?): String {
+    if (value.isNullOrBlank()) return "更新时间未知"
+    val output = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+    return runCatching { java.time.OffsetDateTime.parse(value).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(output) }
+        .recoverCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(output) }
+        .recoverCatching { java.time.LocalDateTime.parse(value, java.time.format.DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm:ss")).format(output) }
+        .recoverCatching { java.time.LocalDateTime.parse(value.replace('T', ' '), output).format(output) }
+        .getOrDefault(value)
+}

@@ -1,6 +1,6 @@
 package com.example.apkmarketuploader.presentation
 
-data class MarketStatus(val loading: Boolean = false, val versionName: String? = null,
+data class MarketStatus(val loading: Boolean = false, val warning: String? = null, val versionName: String? = null,
     val versionCode: String? = null, val status: String = "未知", val updatedAt: String? = null,
     val notes: String? = null, val opinion: String? = null, val error: String? = null)
 

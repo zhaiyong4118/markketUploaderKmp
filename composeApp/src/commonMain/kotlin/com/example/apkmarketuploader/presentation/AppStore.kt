@@ -26,6 +26,7 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
         try {
             val saved = repository.load()
             mutableState.value = reduce(mutableState.value, AppIntent.Restore(saved.profiles, saved.selectedPackage))
+            Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it, force = true)) }
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (_: Exception) {
             mutableState.value = reduce(mutableState.value, AppIntent.PersistenceFailed("配置读取失败，请检查应用数据目录；未覆盖原文件"))
@@ -124,7 +125,7 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
         }
         mutableState.value = if (contextChanged) next.copy(statuses = emptyMap()) else next
         if (contextChanged && next.selectedPackage != null) {
-            dispatch(AppIntent.RefreshMarket(Market.Huawei, force = true))
+            Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it, force = true)) }
         }
         if (next.profiles.size > previous.profiles.size) {
             effectChannel.trySend(AppEffect.ProfileCreated(next.selectedPackage.orEmpty()))

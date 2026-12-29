@@ -5,3 +5,5 @@ import androidx.compose.ui.graphics.ImageBitmap
 
 expect fun Modifier.packageDropTarget(onFiles: (List<String>) -> Unit): Modifier
 expect fun decodePackageIcon(bytes: ByteArray): ImageBitmap?
+
+expect fun formatMarketTime(value: String?): String
