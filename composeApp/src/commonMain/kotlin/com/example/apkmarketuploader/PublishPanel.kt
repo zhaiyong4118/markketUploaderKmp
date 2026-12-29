@@ -116,12 +116,17 @@ internal fun PublishPanel(state: AppState, profile: AppProfile, dispatch: (AppIn
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SelectionItem(state.uploadMode == UploadMode.UploadAndSubmit, !running, Role.RadioButton,
-                    onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) }) { Text("上传并提交审核", style = MaterialTheme.typography.labelLarge) }
-                SelectionItem(state.uploadMode == UploadMode.UploadOnly, !running, Role.RadioButton,
-                    onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) }) { Text("仅上传不提审", style = MaterialTheme.typography.labelLarge) }
+            Surface(color = Color(0xFFE9EDF3), shape = RoundedCornerShape(7.dp)) {
+                Row(Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    PublishModeSegment("上传并提交审核", state.uploadMode == UploadMode.UploadAndSubmit, !running) {
+                        dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit))
+                    }
+                    PublishModeSegment("仅上传不提审", state.uploadMode == UploadMode.UploadOnly, !running) {
+                        dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly))
+                    }
+                }
             }
+            Spacer(Modifier.weight(1F))
             Button(enabled = !running && info != null && state.selectedMarkets.intersect(state.selectableMarkets).isNotEmpty(),
                 onClick = { dispatch(AppIntent.PublishDomestic) }, modifier = Modifier.height(38.dp), shape = RoundedCornerShape(6.dp),
                 contentPadding = PaddingValues(horizontal = 18.dp)) {
@@ -155,5 +160,19 @@ private fun SelectionItem(selected: Boolean, enabled: Boolean, role: Role, onCli
         modifier = Modifier.selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+private fun PublishModeSegment(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Surface(shape = RoundedCornerShape(5.dp),
+        color = if (selected) Color.White else Color.Transparent,
+        shadowElevation = if (selected) 1.dp else 0.dp,
+        contentColor = if (!enabled) SecondaryText.copy(alpha = 0.6f)
+            else if (selected) MaterialTheme.colorScheme.onSurface else SecondaryText,
+        modifier = Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)) {
+        Text(label, Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
