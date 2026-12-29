@@ -6,6 +6,12 @@ data class AppState(
     val profiles: List<AppProfile> = emptyList(),
     val selectedPackage: String? = null,
     val error: String? = null,
+    val uploadMode: UploadMode = UploadMode.UploadAndSubmit,
+    val selectedMarkets: Set<Market> = emptySet(),
+    val domesticNotes: Map<String, String> = emptyMap(),
+    val googleNotes: Map<String, String> = emptyMap(),
+    val tasks: Map<Market, UploadTask> = emptyMap(),
+    val publishing: Boolean = false,
     val statuses: Map<Market, MarketStatus> = emptyMap(),
     val apk: PackageInfo? = null,
     val aab: PackageInfo? = null,
@@ -22,6 +28,12 @@ enum class MarketTab { Domestic, GooglePlay }
 data class AppProfile(val packageName: String, val displayName: String = "", val markets: Map<Market, Map<String, String>> = emptyMap())
 
 sealed interface AppIntent {
+    data class SetUploadMode(val mode: UploadMode) : AppIntent
+    data class ToggleMarket(val market: Market) : AppIntent
+    data object SelectAllMarkets : AppIntent
+    data object InvertMarkets : AppIntent
+    data class EditReleaseNotes(val text: String, val google: Boolean) : AppIntent
+    data class RestorePublishPreferences(val preferences: PublishPreferences) : AppIntent
     data class RefreshMarket(val market: Market, val force: Boolean = false) : AppIntent
     data class QueryFinished(val market: Market, val profile: AppProfile, val generation: Long, val result: MarketStatus) : AppIntent
     data class MarketLoading(val market: Market) : AppIntent
@@ -58,11 +70,25 @@ sealed interface AppIntent {
 
 /** Pure reducer: state transitions have no file or network side effects. */
 fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
+    is AppIntent.SetUploadMode -> {
+        val changed = state.copy(uploadMode = intent.mode)
+        changed.copy(selectedMarkets = changed.selectedMarkets.intersect(changed.selectableMarkets))
+    }
+    is AppIntent.ToggleMarket -> if (intent.market !in state.selectableMarkets) state else state.copy(
+        selectedMarkets = if (intent.market in state.selectedMarkets) state.selectedMarkets - intent.market else state.selectedMarkets + intent.market)
+    AppIntent.SelectAllMarkets -> state.copy(selectedMarkets = state.selectableMarkets)
+    AppIntent.InvertMarkets -> state.copy(selectedMarkets = state.selectableMarkets - state.selectedMarkets)
+    is AppIntent.EditReleaseNotes -> state.selectedPackage?.let { name ->
+        if (intent.google) state.copy(googleNotes = state.googleNotes + (name to intent.text))
+        else state.copy(domesticNotes = state.domesticNotes + (name to intent.text))
+    } ?: state
+    is AppIntent.RestorePublishPreferences -> state.copy(uploadMode = intent.preferences.mode,
+        domesticNotes = intent.preferences.domesticNotes, googleNotes = intent.preferences.googleNotes)
     is AppIntent.QueryFinished -> state.copy(statuses = state.statuses + (intent.market to intent.result))
     is AppIntent.MarketLoading -> state.copy(statuses = state.statuses + (intent.market to MarketStatus(loading = true)))
     is AppIntent.RefreshMarket -> state
     is AppIntent.DropPackage, is AppIntent.ChoosePackage -> state
-    is AppIntent.PackageSelected -> if (intent.aab) state.copy(aab = intent.info) else state.copy(apk = intent.info)
+    is AppIntent.PackageSelected -> if (intent.aab) state.copy(aab = intent.info) else state.copy(apk = intent.info, selectedMarkets = state.selectableMarkets, tasks = emptyMap())
     is AppIntent.OpenCredentials -> state.copy(credentialEditor = CredentialEditor(intent.market,
         state.profiles.firstOrNull { it.packageName == state.selectedPackage }?.markets?.get(intent.market).orEmpty()))
     is AppIntent.EditCredential -> state.copy(credentialEditor = state.credentialEditor?.let {

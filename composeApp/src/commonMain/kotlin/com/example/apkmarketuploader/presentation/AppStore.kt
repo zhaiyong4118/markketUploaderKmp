@@ -26,6 +26,7 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
         try {
             val saved = repository.load()
             mutableState.value = reduce(mutableState.value, AppIntent.Restore(saved.profiles, saved.selectedPackage))
+            mutableState.value = reduce(mutableState.value, AppIntent.RestorePublishPreferences(saved.preferences))
             Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it, force = true)) }
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (_: Exception) {
@@ -41,6 +42,13 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
     fun dispatch(intent: AppIntent) { intents.trySend(intent) }
 
     private suspend fun process(intent: AppIntent) {
+        if (mutableState.value.publishing && (intent is AppIntent.SelectProfile || intent == AppIntent.DeleteSelectedProfile ||
+            intent == AppIntent.ImportProfile || intent == AppIntent.ConfirmImport || intent == AppIntent.SaveCredentials ||
+            intent == AppIntent.SaveProfileEditor || intent is AppIntent.AddProfile || intent is AppIntent.SetUploadMode ||
+            intent is AppIntent.ChoosePackage || intent is AppIntent.DropPackage || intent is AppIntent.PackageSelected ||
+            intent is AppIntent.ToggleMarket || intent == AppIntent.SelectAllMarkets || intent == AppIntent.InvertMarkets)) {
+            effectChannel.trySend(AppEffect.Notice("发布期间不能修改配置或发布选项")); return
+        }
         try {
             when (intent) {
                 is AppIntent.RefreshMarket -> {
@@ -118,12 +126,20 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
                 return
             }
         }
+        if (next.uploadMode != previous.uploadMode || next.domesticNotes != previous.domesticNotes || next.googleNotes != previous.googleNotes) {
+            try { repository.savePreferences(PublishPreferences(next.uploadMode, next.domesticNotes, next.googleNotes)) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                mutableState.value = previous.copy(error = "发布选项保存失败，请检查数据目录权限")
+                return
+            }
+        }
         val contextChanged = next.profiles != previous.profiles || next.selectedPackage != previous.selectedPackage
         if (contextChanged) {
             generation++
             refreshTimes.clear()
         }
-        mutableState.value = if (contextChanged) next.copy(statuses = emptyMap()) else next
+        mutableState.value = if (contextChanged) next.copy(statuses = emptyMap(), selectedMarkets = emptySet(), tasks = emptyMap()) else next
         if (contextChanged && next.selectedPackage != null) {
             Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it, force = true)) }
         }

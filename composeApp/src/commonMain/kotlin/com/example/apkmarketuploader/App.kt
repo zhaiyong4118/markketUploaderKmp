@@ -99,6 +99,30 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
                     else if (it.packageName != profile.packageName) Text("文件包名与当前配置不一致，请核对", color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { dispatch(AppIntent.PackageSelected(isAab, null)) }) { Text("移除文件") }
                 }
+                OutlinedTextField(value = (if (isAab) state.googleNotes else state.domesticNotes)[profile.packageName].orEmpty(),
+                    onValueChange = { dispatch(AppIntent.EditReleaseNotes(it, isAab)) },
+                    label = { Text("更新说明（选填）") }, modifier = Modifier.fillMaxWidth(), minLines = 3,
+                    enabled = !state.publishing)
+                if (!isAab) {
+                    Row {
+                        FilterChip(selected = state.uploadMode == UploadMode.UploadAndSubmit,
+                            onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadAndSubmit)) }, label = { Text("上传并提交审核") })
+                        FilterChip(selected = state.uploadMode == UploadMode.UploadOnly,
+                            onClick = { dispatch(AppIntent.SetUploadMode(UploadMode.UploadOnly)) }, label = { Text("仅上传不提审") })
+                    }
+                    Row {
+                        TextButton(onClick = { dispatch(AppIntent.SelectAllMarkets) }) { Text("全选") }
+                        TextButton(onClick = { dispatch(AppIntent.InvertMarkets) }) { Text("反选") }
+                    }
+                    Market.entries.filter { it != Market.GooglePlay }.forEach { market ->
+                        Row {
+                            Checkbox(checked = market in state.selectedMarkets, enabled = market in state.selectableMarkets && !state.publishing,
+                                onCheckedChange = { dispatch(AppIntent.ToggleMarket(market)) })
+                            Text(market.title + if (market == Market.Xiaomi && state.uploadMode == UploadMode.UploadOnly) "（不支持仅上传）" else "")
+                        }
+                    }
+                    Text("上传与提审客户端正在接入，当前尚不能执行发布。", style = MaterialTheme.typography.bodySmall)
+                }
                 if (state.tab == MarketTab.Domestic) TextButton(onClick = {
                     Market.entries.filter { it != Market.GooglePlay }.forEach { dispatch(AppIntent.RefreshMarket(it)) }
                 }) { Text("刷新全部市场") }

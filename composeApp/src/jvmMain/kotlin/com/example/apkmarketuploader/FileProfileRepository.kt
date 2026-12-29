@@ -28,7 +28,22 @@ class FileProfileRepository(
                 (values?.get(field.key) as? JsonPrimitive)?.content?.let { field.key to it }
             }.toMap()
         }) }
-        SavedProfiles(merged, if (Files.exists(selection)) Files.readString(selection) else null)
+        val prefsFile = directory.resolve("publish_preferences.json")
+        val prefs = if (Files.exists(prefsFile)) Json.parseToJsonElement(Files.readString(prefsFile)).jsonObject else buildJsonObject {}
+        fun notes(key: String) = (prefs[key] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
+        val mode = if ((prefs["upload_only"] as? JsonPrimitive)?.booleanOrNull == true) UploadMode.UploadOnly else UploadMode.UploadAndSubmit
+        SavedProfiles(merged, if (Files.exists(selection)) Files.readString(selection) else null,
+            PublishPreferences(mode, notes("domesticNotes"), notes("googleNotes")))
+    }
+
+    override suspend fun savePreferences(preferences: PublishPreferences) = withContext(Dispatchers.IO) {
+        Files.createDirectories(directory)
+        val json = buildJsonObject {
+            put("upload_only", preferences.mode == UploadMode.UploadOnly)
+            put("domesticNotes", buildJsonObject { preferences.domesticNotes.forEach { (name, text) -> put(name, text) } })
+            put("googleNotes", buildJsonObject { preferences.googleNotes.forEach { (name, text) -> put(name, text) } })
+        }
+        atomicWrite(directory.resolve("publish_preferences.json"), json.toString())
     }
 
     override suspend fun save(profiles: List<AppProfile>, selectedPackage: String?) = withContext(Dispatchers.IO) {
