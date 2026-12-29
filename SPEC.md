@@ -24,7 +24,7 @@
 4. 国内市场状态查询、卡片、冷却与后台跳转。
 5. 国内发布编排、任务进度、配置锁和说明持久化。
 6. Google Play 独立查询与发布及不确定提交保护。
-7. 日志导出、凭证指引、布局复刻与整体收尾。
+7. 实时日志卫星窗口、凭证指引、布局复刻与整体收尾。
 
 ---
 
@@ -137,12 +137,13 @@ status: draft
 - 每张市场卡片右上角提供「后台」按钮,用 `url_launcher` 打开对应管理页面(见 §2 跳转列);应用宝后台地址为 `https://app.open.qq.com/`。
 - 凭证弹窗提供「官方文档」按钮打开该市场凭证获取文档。
 
-### f. 本地日志与导出
-- 国内市场 HTTP 请求/响应/错误通过 Dio 拦截器输出为单行日志,同时打印到控制台并写入日志文件;不区分 debug/release(测试环境不挂载)。
-- 敏感信息脱敏:键名包含 secret/password/privatekey/token/mobile/phone/email/username 或等于 sign/sig/signature/test_desc/remark 时值替换为 `***`;字符串内容中的手机号、邮箱正则遮蔽;序列化载荷超过 8000 字符截断(不是整条日志长度上限)。当前不匹配 `api_sign`，也不递归解析字段内部嵌套的 JSON 字符串，不能视为完整的敏感信息过滤。
-- 操作日志:国内市场查询结果(`query` 标签)、上传开始与各市场状态变化(`upload` 标签)。Google Play 仅记录轨道、模式、versionCode 及安全结果摘要（`google-play` 标签），不记录 SDK HTTP 载荷、服务账号 JSON、私钥、token 或认证断言。
-- 文件按日期分文件:Application Support 下 `logs/yyyy-MM-dd.log`,写入失败静默(不影响主流程)。
-- 标题栏「日志」按钮可将全部日志打包为 zip 导出(文件选择保存,默认名 `apk_market_uploader_logs_yyyyMMdd_HHmmss.zip`,保存窗口默认定位上次日志导出目录并回读校验写入结果),无日志时提示"暂无日志"。
+### f. 会话内实时日志（KMP 修订）
+
+- 标题栏「日志」打开独立卫星窗口；关闭窗口不影响主窗口和正在运行的任务，再次打开显示当前会话日志。
+- 日志仅保留在进程内存，最多 2000 条，每条摘要最多 2000 字符；退出应用清除，不落盘、不提供 ZIP 或文件导出。
+- 窗口实时更新，支持跟随最新、暂停跟随、文本选择复制和清空。
+- 记录国内市场查询开始/结果、上传与提审阶段、Google Play 轨道/模式/versionCode/安全结果摘要。不得记录服务账号 JSON、私钥、token、签名、认证断言或完整 HTTP 请求/响应载荷；邮箱和手机号附加遮蔽。
+- 继承章节中关于日志文件、日志导出、日志目录首选项与 Dart logger 的描述由本节替代。
 
 ---
 
@@ -202,7 +203,7 @@ SubmitResult { ok, error }
 - **配置(非敏感)**:`path_provider` 定位 macOS Application Support 目录,存 JSON(`app_profiles.json`),记录包名列表、应用名与各市场非敏感字段。
 - **敏感凭证**:独立文件 `market_credentials.json`(同在 Application Support 目录,按包名/市场组织),首次加载时与明文字段合并;**当前为明文存储,未走 Keychain**(原因见 §3.a 安全说明)。配置文件导入/导出为单独的单包 JSON,格式见 §3.a。
 - **轻量首选项**:`shared_preferences` 存 `last_selected_package`、国内市场 `upload_only`、`last_apk_dir`、Google Play 独立的 `last_aab_dir`、导出目录 `last_export_dir` 与 `last_log_export_dir`、按包名的更新说明 `update_desc_<packageName>`（国内）与 `google_play_notes_<packageName>`（Google Play）；不持久化文件与 Google Play 上传模式。
-- **运行日志**:`Application Support/logs/yyyy-MM-dd.log`。
+- **运行日志**:仅会话内存，使用独立实时日志窗口，不落盘、不导出。
 
 ---
 

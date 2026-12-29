@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.example.apkmarketuploader.presentation.*
 
 @Composable
-fun App(repository: ProfileRepository, desktop: DesktopServices, queries: MarketQueries, publisher: DomesticPublisher, googlePlay: GooglePlay) {
+fun App(repository: ProfileRepository, desktop: DesktopServices, queries: MarketQueries, publisher: DomesticPublisher, googlePlay: GooglePlay, onOpenLogs: () -> Unit) {
     val scope = rememberCoroutineScope()
     val store = remember(repository) { AppStore(repository, scope, desktop, queries, publisher, googlePlay) }
     val state by store.state.collectAsState()
@@ -33,20 +33,23 @@ fun App(repository: ProfileRepository, desktop: DesktopServices, queries: Market
     }
     MaterialTheme {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-            Box(Modifier.padding(padding)) { AppScreen(state, store::dispatch) }
+            Box(Modifier.padding(padding)) { AppScreen(state, store::dispatch, onOpenLogs) }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
+private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit, onOpenLogs: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     var detail by remember { mutableStateOf<String?>(null) }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("APK 发布台", style = MaterialTheme.typography.headlineMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("APK 发布台", style = MaterialTheme.typography.headlineMedium)
+                TextButton(onClick = onOpenLogs) { Text("日志") }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MarketTab.entries.forEach { tab ->
                     FilterChip(selected = state.tab == tab,

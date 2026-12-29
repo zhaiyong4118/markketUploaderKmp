@@ -84,3 +84,8 @@ AAB 图标新增 application:icon 编译引用 → resources.pb Package/Type/Ent
 用户确认国内发布代码编译通过。本轮使用官方 Google Java Auth 获取授权，Ktor 调用 Android Publisher v3；仅传递白名单身份/密钥字段，禁止导入授权地址与 universe 覆盖。查询与发布共用 edit 互斥锁；查询清理 edit，发布校验已有进行中/暂停发布，上传 AAB 使用服务端 versionCode，固定 production/zh-CN，草稿或 completed 全量状态；commit 指定 ERROR_IF_IN_REVIEW，不自动重试。commit 传输/超时/5xx 结果不明时锁定并要求 Console 核实后显式解除。
 
 独立 Google Play MVI 状态与确认弹窗，两页发布共享配置锁、文件和模式各自隔离。未运行真实查询或发布。本轮未编译；无需打包。Google Play HTTP 不输出凭证或原始认证异常。
+
+## 阶段七实时日志
+
+用户确认 Google Play 代码编译通过。按新需求修订 SPEC：日志仅进程内存，通过独立 Compose Window 实时展示，最多 2000 条，支持跟随/暂停跟随、选择复制、清空；不落盘、不导出。接入查询、国内发布阶段与 Google Play 安全操作摘要，不记录原始 HTTP 与凭证。关闭卫星窗口不终止主应用任务。
+本轮未编译、未打包、未线上操作；整体布局整理与遗漏行为核对继续待办。

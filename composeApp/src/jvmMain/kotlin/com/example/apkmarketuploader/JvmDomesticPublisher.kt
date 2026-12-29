@@ -46,6 +46,10 @@ class JvmDomesticPublisher : DomesticPublisher {
     }
     override suspend fun publish(profile: AppProfile, apk: PackageInfo, markets: Set<Market>, mode: UploadMode,
         notes: String, onTask: (Market, UploadTask) -> Unit) = coroutineScope {
+        fun report(market: Market, task: UploadTask) {
+            SessionLogs.record("upload", "${market.title}：${task.message}")
+            onTask(market, task)
+        }
         require(apk.path.endsWith(".apk", true))
         require(markets.isNotEmpty() && Market.GooglePlay !in markets)
         require(mode != UploadMode.UploadOnly || Market.Xiaomi !in markets)
@@ -54,13 +58,13 @@ class JvmDomesticPublisher : DomesticPublisher {
         val hashes = withContext(Dispatchers.IO) { digest(path, "MD5") to digest(path, "SHA-256") }
         markets.map { market -> launch {
             try {
-                onTask(market, UploadTask(UploadPhase.Uploading, "正在上传"))
+                report(market, UploadTask(UploadPhase.Uploading, "正在上传"))
                 val session = Session(profile, apk, market, hashes.first, hashes.second, notes)
-                session.run(mode) { phase, message -> onTask(market, UploadTask(phase, message)) }
-                onTask(market, UploadTask(UploadPhase.Success, if (mode == UploadMode.UploadOnly) "已上传（未提交审核）" else "已提交审核"))
+                session.run(mode) { phase, message -> report(market, UploadTask(phase, message)) }
+                report(market, UploadTask(UploadPhase.Success, if (mode == UploadMode.UploadOnly) "已上传（未提交审核）" else "已提交审核"))
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
-                onTask(market, UploadTask(UploadPhase.Failed, if (error is PublishFailure) error.message.orEmpty()
+                report(market, UploadTask(UploadPhase.Failed, if (error is PublishFailure) error.message.orEmpty()
                     else "操作失败，结果可能不确定；请先在市场后台核实再重试"))
             }
         } }.joinAll()

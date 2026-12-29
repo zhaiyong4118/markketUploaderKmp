@@ -17,9 +17,12 @@ class JvmMarketQueries : MarketQueries {
     }
     override fun close() = client.close()
     override suspend fun query(market: Market, profile: AppProfile): MarketStatus {
-        return try { if (market == Market.Huawei) huawei(profile) else OtherMarketQueries(client).query(market, profile) }
+        SessionLogs.record("query", "${market.title}：开始查询")
+        return try { (if (market == Market.Huawei) huawei(profile) else OtherMarketQueries(client).query(market, profile)).also {
+            SessionLogs.record("query", "${market.title}：${it.error ?: it.status}")
+        } }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { MarketStatus(error = "${market.title}查询失败，请检查网络、代理及凭证") }
+        catch (_: Exception) { SessionLogs.record("query", "${market.title}：查询失败，请检查网络与凭证"); MarketStatus(error = "${market.title}查询失败，请检查网络、代理及凭证") }
     }
     private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
     private suspend fun huawei(profile: AppProfile): MarketStatus {

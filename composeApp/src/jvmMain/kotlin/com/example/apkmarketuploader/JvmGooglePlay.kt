@@ -61,6 +61,7 @@ class JvmGooglePlay : GooglePlay {
             (notes.firstOrNull { it.text("language") == "zh-CN" } ?: notes.firstOrNull())?.text("text"))
     }.orEmpty().sortedBy { if (it.status in setOf("draft", "inProgress", "halted")) 0 else 1 }
     override suspend fun query(profile: AppProfile): List<PlayRelease> = mutex.withLock {
+        SessionLogs.record("google-play", "查询 production 轨道")
         val token = token(profile)
         var edit: String? = null
         try {
@@ -71,6 +72,7 @@ class JvmGooglePlay : GooglePlay {
         } finally { edit?.let { cleanup("${base(profile)}/$it", token) } }
     }
     override suspend fun publish(profile: AppProfile, aab: PackageInfo, notes: String, uploadOnly: Boolean): PlayResult = mutex.withLock {
+        SessionLogs.record("google-play", if (uploadOnly) "开始保存 production 草稿" else "开始提交 production 全量发布")
         var edit: String? = null
         var authToken: String? = null
         var committing = false
@@ -110,10 +112,12 @@ class JvmGooglePlay : GooglePlay {
             committing = true
             call("$url:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW", auth, HttpMethod.Post)
             committed = true
+            SessionLogs.record("google-play", "production commit 成功，versionCode=$version")
             PlayResult(if (uploadOnly) "已保存正式版草稿（$version）" else "已提交正式版发布（$version），审核情况请在 Play Console 核实")
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) {
             val uncertain = committing && (error !is ApiFailure || error.code == 408 || error.code >= 500)
+            SessionLogs.record("google-play", if (uncertain) "commit 结果不明，已要求人工核实" else "发布失败，未确认成功")
             PlayResult(if (uncertain) "提交结果不明，可能已成功；请先在 Play Console 核实，勿直接重试"
                 else if (error is ApiFailure) safe(error.code) else "Google Play 操作失败，请核对 AAB、服务账号与应用权限", uncertain)
         } finally { if (!committed && edit != null && authToken != null) cleanup("${base(profile)}/$edit", authToken) }
