@@ -121,3 +121,5 @@ AAB 图标新增 application:icon 编译引用 → resources.pb Package/Type/Ent
 刷新提示修复：顶部全局刷新从逐市场公开意图改为单一 RefreshAllMarkets，批量入口统一检查加载中与五秒冷却，冷却期只发送一条提示；逐市场按钮保留独立冷却。静态检查通过，未运行验证。与 SPEC 全局冷却契约一致。
 
 更新说明光标修复：使用按包名/页面隔离的 TextFieldValue 即时保留 selection 与 IME composition，仅文本变化派发 MVI 意图，避免异步保存回传旧值导致光标跳动。界面根据 Store（写盘成功后才更新）显示保存状态。核对现有 publish_preferences.json 按包名分别持久化国内/Google Play 更新说明，启动加载恢复，发布成功或失败均不清空。静态检查通过，未运行输入与重启验证。
+
+发布模式视觉改为统一灰底分段控件，选中项为白底/轻阴影/半粗文字；不改发布市场 SelectionItem 样式。保留用户已修改的周边间距与分隔线。静态检查通过，未运行。
