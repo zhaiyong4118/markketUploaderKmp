@@ -1,0 +1,160 @@
+package com.example.apkmarketuploader
+
+import com.example.apkmarketuploader.presentation.PackageInfo
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.zip.ZipFile
+
+/** APK and AAB have different manifest encodings; neither needs Android SDK. */
+object PackageInspector {
+    fun inspect(path: Path): PackageInfo {
+        val name = path.fileName.toString()
+        val info = PackageInfo(path.toString(), name, Files.size(path))
+        return try {
+            ZipFile(path.toFile()).use { zip ->
+                val aab = name.endsWith(".aab", true)
+                val entry = zip.getEntry(if (aab) "base/manifest/AndroidManifest.xml" else "AndroidManifest.xml")
+                    ?: error("Missing manifest")
+                require(entry.size in 1..(16L * 1024 * 1024))
+                val bytes = zip.getInputStream(entry).use { it.readNBytes(16 * 1024 * 1024 + 1) }
+                require(bytes.size <= 16 * 1024 * 1024)
+                val attrs = if (aab) protoManifest(bytes) else axmlManifest(bytes)
+                info.copy(packageName = attrs["package"], versionCode = attrs["versionCode"],
+                    versionName = attrs["versionName"], iconBytes = fallbackIcon(zip, aab), parseFailed = attrs["package"].isNullOrEmpty())
+            }
+        } catch (_: Exception) { info.copy(parseFailed = true) }
+    }
+
+    private fun fallbackIcon(zip: ZipFile, aab: Boolean): ByteArray? = runCatching {
+        val prefix = if (aab) "base/res/" else "res/"
+        val candidates = zip.entries().asSequence().filter { entry ->
+            val name = entry.name.lowercase()
+            name.startsWith(prefix) && (name.endsWith(".png") || name.endsWith(".webp") || name.endsWith(".jpg")) &&
+                (name.substringAfterLast('/').startsWith("ic_launcher") || name.substringAfterLast('/').startsWith("app_icon")) &&
+                entry.size in 1..(4L * 1024 * 1024)
+        }.sortedByDescending { entry ->
+            when {
+                "xxxhdpi" in entry.name -> 640
+                "xxhdpi" in entry.name -> 480
+                "xhdpi" in entry.name -> 320
+                "hdpi" in entry.name -> 240
+                else -> 160
+            }
+        }.toList()
+        candidates.firstNotNullOfOrNull { entry ->
+            val bytes = zip.getInputStream(entry).use { it.readNBytes(4 * 1024 * 1024 + 1) }
+            bytes.takeIf { it.size <= 4 * 1024 * 1024 && decodePackageIcon(it) != null }
+        }
+    }.getOrNull()
+
+    private fun axmlManifest(bytes: ByteArray): Map<String, String> {
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        fun u16(i: Int) = b.getShort(i).toInt() and 65535
+        fun i32(i: Int) = b.getInt(i)
+        require(u16(0) == 3)
+        var pos = u16(2)
+        var strings = emptyList<String>()
+        while (pos + 8 <= bytes.size) {
+            val size = i32(pos + 4)
+            require(size >= 8 && size <= bytes.size - pos)
+            if (u16(pos) == 1) {
+                val count = i32(pos + 8)
+                require(count in 0..(size / 4))
+                val utf8 = i32(pos + 16) and 256 != 0
+                val start = pos + i32(pos + 20)
+                strings = List(count) { index ->
+                    var cursor = start + i32(pos + u16(pos + 2) + index * 4)
+                    fun length8(): Int {
+                        val first = bytes[cursor++].toInt() and 255
+                        return if (first and 128 == 0) first else ((first and 127) shl 8) or (bytes[cursor++].toInt() and 255)
+                    }
+                    if (utf8) {
+                        length8(); val length = length8()
+                        String(bytes, cursor, length, Charsets.UTF_8)
+                    } else {
+                        val first = u16(cursor); cursor += 2
+                        val length = if (first and 32768 == 0) first else {
+                            val second = u16(cursor); cursor += 2; ((first and 32767) shl 16) or second
+                        }
+                        require(length >= 0 && length <= (bytes.size - cursor) / 2)
+                        String(bytes, cursor, length * 2, Charsets.UTF_16LE)
+                    }
+                }
+            }
+            if (u16(pos) == 0x102) {
+                val ext = pos + u16(pos + 2)
+                if (strings.getOrNull(i32(ext + 4)) == "manifest") {
+                    val stride = u16(ext + 10)
+                    require(stride >= 20)
+                    return buildMap {
+                        repeat(u16(ext + 12)) { index ->
+                            val at = ext + u16(ext + 8) + index * stride
+                            require(at + 20 <= pos + size)
+                            val key = strings.getOrNull(i32(at + 4)) ?: return@repeat
+                            val raw = strings.getOrNull(i32(at + 8))
+                            val type = bytes[at + 15].toInt() and 255
+                            val value = raw ?: if (type == 3) strings.getOrNull(i32(at + 16))
+                                else if (type == 0x10 || type == 0x11) i32(at + 16).toUInt().toString() else null
+                            if (value != null) put(key, value)
+                        }
+                    }
+                }
+            }
+            pos += size
+        }
+        error("Missing manifest")
+    }
+
+    private data class Field(val number: Int, val bytes: ByteArray? = null, val integer: Long? = null)
+    private fun fields(bytes: ByteArray): List<Field> {
+        var cursor = 0
+        fun varint(): Long {
+            var value = 0L
+            for (shift in 0..63 step 7) {
+                require(cursor < bytes.size)
+                val next = bytes[cursor++].toInt() and 255
+                value = value or ((next and 127).toLong() shl shift)
+                if (next and 128 == 0) return value
+            }
+            error("Invalid varint")
+        }
+        return buildList {
+            while (cursor < bytes.size) {
+                val tag = varint().toInt(); require(tag ushr 3 > 0)
+                when (tag and 7) {
+                    0 -> add(Field(tag ushr 3, integer = varint()))
+                    2 -> {
+                        val length = varint(); require(length in 0..(bytes.size - cursor).toLong())
+                        add(Field(tag ushr 3, bytes.copyOfRange(cursor, cursor + length.toInt())))
+                        cursor += length.toInt()
+                    }
+                    1 -> { require(bytes.size - cursor >= 8); cursor += 8 }
+                    5 -> { require(bytes.size - cursor >= 4); cursor += 4 }
+                    else -> error("Unsupported protobuf wire type")
+                }
+            }
+        }
+    }
+    private fun protoManifest(bytes: ByteArray): Map<String, String> {
+        val element = fields(bytes).firstOrNull { it.number == 1 }?.bytes ?: error("Missing XML element")
+        val root = fields(element)
+        require(root.firstOrNull { it.number == 3 }?.bytes?.toString(Charsets.UTF_8) == "manifest")
+        return buildMap {
+            root.filter { it.number == 4 }.forEach { attr ->
+                val values = fields(attr.bytes ?: error("Invalid attribute"))
+                val name = values.firstOrNull { it.number == 2 }?.bytes?.toString(Charsets.UTF_8) ?: return@forEach
+                var value = values.firstOrNull { it.number == 3 }?.bytes?.toString(Charsets.UTF_8)
+                if (value.isNullOrEmpty()) {
+                    val item = values.firstOrNull { it.number == 6 }?.bytes?.let(::fields).orEmpty()
+                    value = item.firstOrNull { it.number == 2 }?.bytes?.let(::fields)
+                        ?.firstOrNull { it.number == 1 }?.bytes?.toString(Charsets.UTF_8)
+                    if (value == null) value = item.firstOrNull { it.number == 7 }?.bytes?.let(::fields)
+                        ?.firstOrNull { it.number == 6 || it.number == 7 }?.integer?.toString()
+                }
+                if (value != null) put(name, value)
+            }
+        }
+    }
+}

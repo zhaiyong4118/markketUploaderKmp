@@ -40,6 +40,18 @@ class AppStore(private val repository: ProfileRepository, private val scope: Cor
     private suspend fun process(intent: AppIntent) {
         try {
             when (intent) {
+                is AppIntent.DropPackage -> {
+                    val extension = if (intent.aab) ".aab" else ".apk"
+                    val path = intent.paths.firstOrNull { it.endsWith(extension, true) }
+                    if (path == null) {
+                        mutableState.value = mutableState.value.copy(error = if (intent.aab) "请拖入 AAB 文件" else "请拖入 APK 文件；AAB 请使用 Google Play 页面")
+                    } else process(AppIntent.PackageSelected(intent.aab, desktop.inspectPackage(path, intent.aab)))
+                    return
+                }
+                is AppIntent.ChoosePackage -> {
+                    desktop.choosePackage(intent.aab)?.let { process(AppIntent.PackageSelected(intent.aab, it)) }
+                    return
+                }
                 AppIntent.ImportProfile -> {
                     desktop.chooseImport()?.let { process(AppIntent.ProfileImported(ProfileTransfer.decode(it))) }
                     return

@@ -38,6 +38,17 @@ class JvmDesktopServices : DesktopServices {
             }
         } finally { dialog.dispose() }
     }
+    override suspend fun inspectPackage(path: String, aab: Boolean): PackageInfo = withContext(Dispatchers.IO) {
+        require(path.endsWith(if (aab) ".aab" else ".apk", true))
+        PackageInspector.inspect(Path.of(path))
+    }
+    override suspend fun choosePackage(aab: Boolean): PackageInfo? {
+        val extension = if (aab) ".aab" else ".apk"
+        val path = choose(false, "选择 ${extension.uppercase()} 文件") ?: return null
+        require(path.fileName.toString().endsWith(extension, true)) { "请选择 $extension 文件" }
+        rememberDirectories()
+        return withContext(Dispatchers.IO) { PackageInspector.inspect(path) }
+    }
     override suspend fun chooseImport(): String? {
         val path = choose(false, "导入应用配置 JSON") ?: return null
         rememberDirectories()

@@ -6,6 +6,8 @@ data class AppState(
     val profiles: List<AppProfile> = emptyList(),
     val selectedPackage: String? = null,
     val error: String? = null,
+    val apk: PackageInfo? = null,
+    val aab: PackageInfo? = null,
     val credentialEditor: CredentialEditor? = null,
     val pendingImport: AppProfile? = null,
     val confirmExport: Boolean = false,
@@ -19,6 +21,9 @@ enum class MarketTab { Domestic, GooglePlay }
 data class AppProfile(val packageName: String, val displayName: String = "", val markets: Map<Market, Map<String, String>> = emptyMap())
 
 sealed interface AppIntent {
+    data class DropPackage(val paths: List<String>, val aab: Boolean) : AppIntent
+    data class ChoosePackage(val aab: Boolean) : AppIntent
+    data class PackageSelected(val aab: Boolean, val info: PackageInfo?) : AppIntent
     data class OpenCredentials(val market: Market) : AppIntent
     data class EditCredential(val key: String, val value: String) : AppIntent
     data class ToggleCredentialVisibility(val key: String) : AppIntent
@@ -49,6 +54,8 @@ sealed interface AppIntent {
 
 /** Pure reducer: state transitions have no file or network side effects. */
 fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
+    is AppIntent.DropPackage, is AppIntent.ChoosePackage -> state
+    is AppIntent.PackageSelected -> if (intent.aab) state.copy(aab = intent.info) else state.copy(apk = intent.info)
     is AppIntent.OpenCredentials -> state.copy(credentialEditor = CredentialEditor(intent.market,
         state.profiles.firstOrNull { it.packageName == state.selectedPackage }?.markets?.get(intent.market).orEmpty()))
     is AppIntent.EditCredential -> state.copy(credentialEditor = state.credentialEditor?.let {
@@ -83,7 +90,7 @@ fun reduce(state: AppState, intent: AppIntent): AppState = when (intent) {
     }
     is AppIntent.SelectTab -> state.copy(tab = intent.tab)
     is AppIntent.SelectProfile -> if (state.profiles.any { it.packageName == intent.packageName })
-        state.copy(selectedPackage = intent.packageName) else state
+        state.copy(selectedPackage = intent.packageName, apk = null, aab = null) else state
     is AppIntent.AddProfile -> {
         val name = intent.packageName.trim()
         when {

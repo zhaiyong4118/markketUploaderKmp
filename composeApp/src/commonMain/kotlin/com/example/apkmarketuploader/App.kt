@@ -1,5 +1,6 @@
 package com.example.apkmarketuploader
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -73,6 +74,26 @@ private fun AppScreen(state: AppState, dispatch: (AppIntent) -> Unit) {
                     onClick = { dispatch(AppIntent.RequestExport) }) { Text("导出配置") }
             }
             state.profiles.firstOrNull { it.packageName == state.selectedPackage }?.let { profile ->
+                val isAab = state.tab == MarketTab.GooglePlay
+                val info = if (isAab) state.aab else state.apk
+                Text(if (isAab) "发布 AAB" else "发布 APK", style = MaterialTheme.typography.titleLarge)
+                Box(Modifier.fillMaxWidth().heightIn(min = 100.dp)
+                    .packageDropTarget { dispatch(AppIntent.DropPackage(it, isAab)) }.padding(16.dp)) {
+                    Column {
+                        Text(if (isAab) "拖入 AAB 文件" else "拖入 APK 文件")
+                        Button(onClick = { dispatch(AppIntent.ChoosePackage(isAab)) }) { Text(if (info == null) "选择文件" else "更换文件") }
+                    }
+                }
+                info?.let {
+                    val icon = remember(it.path, it.iconBytes) { it.iconBytes?.let(::decodePackageIcon) }
+                    if (icon != null) Image(icon, contentDescription = "应用图标", modifier = Modifier.size(64.dp))
+                    else Text("应用图标")
+                    Text("${it.fileName} · ${it.size} 字节")
+                    Text("包名：${it.packageName ?: "未知"}\n版本名：${it.versionName ?: "未知"} · 版本号：${it.versionCode ?: "未知"}")
+                    if (it.parseFailed) Text("Manifest 解析失败，请手动核对包名与版本信息", color = MaterialTheme.colorScheme.error)
+                    else if (it.packageName != profile.packageName) Text("文件包名与当前配置不一致，请核对", color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { dispatch(AppIntent.PackageSelected(isAab, null)) }) { Text("移除文件") }
+                }
                 Text("${Market.entries.count { it.configured(profile.markets[it].orEmpty()) }} / 6 个市场已配置")
                 Market.entries.filter { (it == Market.GooglePlay) == (state.tab == MarketTab.GooglePlay) }.forEach { market ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

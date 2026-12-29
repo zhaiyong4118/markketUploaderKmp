@@ -1,0 +1,7 @@
+package com.example.apkmarketuploader
+
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+
+expect fun Modifier.packageDropTarget(onFiles: (List<String>) -> Unit): Modifier
+expect fun decodePackageIcon(bytes: ByteArray): ImageBitmap?
